@@ -59,6 +59,20 @@ public static class DatabaseInitializer
         {
             throw new InvalidOperationException("The configured bootstrap account already exists as a non-admin user.");
         }
+        else
+        {
+            var configuredPassword = configuration["BootstrapAdmin:Password"];
+            if (!environment.IsDevelopment() && string.IsNullOrWhiteSpace(configuredPassword))
+                throw new InvalidOperationException("Configure BootstrapAdmin:Password before running outside Development.");
+
+            var password = configuredPassword ?? "admin";
+            if (passwordHasher.VerifyHashedPassword(admin, admin.PasswordHash, password)
+                == PasswordVerificationResult.Failed)
+            {
+                admin.PasswordHash = passwordHasher.HashPassword(admin, password);
+                await db.SaveChangesAsync(ct);
+            }
+        }
 
         foreach (var table in OwnedTables)
         {

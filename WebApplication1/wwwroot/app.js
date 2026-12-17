@@ -23,7 +23,8 @@ async function loadSession() {
   state.authenticated = response.ok;
   const account = response.ok ? await response.json() : null;
   state.role = account?.role || null;
-  document.querySelector("#authButton").hidden = !state.authenticated;
+  document.querySelector("#authButton").hidden = false;
+  document.querySelector("#authButton").textContent = state.authenticated ? "ログアウト" : "管理者ログイン";
   document.querySelector("#addButton").hidden = !state.authenticated;
   document.querySelectorAll("[data-authenticated-only]").forEach(item => {
     item.hidden = !state.authenticated;
