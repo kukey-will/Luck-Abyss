@@ -186,6 +186,9 @@ h2 { font-size: 24px; }
 .portfolio-copy p { color: var(--muted); font-size: 13px; }
 .tag { display: inline-block; background: #e9ebdf; color: #525d46; border-radius: 20px; padding: 5px 8px; font-size: 10px; margin-right: 4px; }
 .portfolio-link { display: inline-block; margin-top: 15px; color: #526044; font-size: 12px; font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.delete-button { border: 1px solid #b8b9ad; border-radius: 6px; background: #fffefa; color: #8a4242; padding: 7px 10px; margin-top: 12px; cursor: pointer; font-size: 11px; }
+.delete-button:hover { border-color: #a34143; background: #f7eded; }
+.project-delete { width: 100%; margin-top: 10px; }
 
 .table-card { background: var(--card) url("/paper-texture.svg") repeat; background-size: 180px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 table { width: 100%; border-collapse: collapse; }

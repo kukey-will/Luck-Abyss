@@ -157,6 +157,12 @@ app.MapPost("/api/portfolio", async Task<Results<Created<PortfolioItem>, BadRequ
     .WithMetadata(new RequestSizeLimitAttribute(8 * 1024 * 1024))
     .RequireAuthorization();
 
+app.MapDelete("/api/portfolio/{id:int}", async Task<Results<NoContent, NotFound>> (
+    int id, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+    await service.DeletePortfolioAsync(id, GetUserId(user), IsAdmin(user), ct)
+        ? TypedResults.NoContent()
+        : TypedResults.NotFound()).RequireAuthorization();
+
 app.MapGet("/api/clients", async (ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
     TypedResults.Ok(await service.GetClientsAsync(GetUserId(user), IsAdmin(user), ct))).RequireAuthorization();
 

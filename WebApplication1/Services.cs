@@ -13,6 +13,7 @@ public interface IAppService
     Task<Project?> UpdateProjectAsync(int id, ProjectRequest request, int userId, bool isAdmin, CancellationToken ct);
     Task<bool> DeleteProjectAsync(int id, int userId, bool isAdmin, CancellationToken ct);
     Task<PortfolioItem> CreatePortfolioAsync(CreatePortfolioRequest request, int ownerUserId, CancellationToken ct);
+    Task<bool> DeletePortfolioAsync(int id, int userId, bool isAdmin, CancellationToken ct);
     Task<ProjectTask?> CreateTaskAsync(int projectId, TaskRequest request, int userId, bool isAdmin, CancellationToken ct);
     Task<bool> ToggleTaskAsync(int id, int userId, bool isAdmin, CancellationToken ct);
     Task<bool> CanAccessClientAsync(int clientId, int userId, bool isAdmin, CancellationToken ct);
@@ -152,6 +153,33 @@ public sealed class AppService(
         db.PortfolioItems.Add(item);
         await db.SaveChangesAsync(ct);
         return item;
+    }
+
+    public async Task<bool> DeletePortfolioAsync(int id, int userId, bool isAdmin, CancellationToken ct)
+    {
+        var query = db.PortfolioItems.AsQueryable();
+        if (!isAdmin)
+            query = query.Where(item => item.OwnerUserId == userId);
+
+        var item = await query.SingleOrDefaultAsync(item => item.Id == id, ct);
+        if (item is null) return false;
+
+        if (item.ImageUrl.StartsWith("/uploads/", StringComparison.Ordinal))
+        {
+            var fileName = item.ImageUrl["/uploads/".Length..];
+            var configuredUploadDirectory = configuration["Portfolio:UploadDirectory"];
+            var uploadDirectory = string.IsNullOrWhiteSpace(configuredUploadDirectory)
+                ? Path.Combine(environment.WebRootPath, "uploads")
+                : Path.GetFullPath(configuredUploadDirectory);
+            var imagePath = Path.GetFullPath(Path.Combine(uploadDirectory, fileName));
+            if (imagePath.StartsWith(Path.GetFullPath(uploadDirectory) + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                && File.Exists(imagePath))
+                File.Delete(imagePath);
+        }
+
+        db.PortfolioItems.Remove(item);
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     private static bool IsJpeg(byte[] image) =>

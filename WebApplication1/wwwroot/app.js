@@ -66,9 +66,21 @@ async function loadPortfolio() {
           ${safeImageUrl(item.imageUrl) ? `<img src="${escapeHtml(safeImageUrl(item.imageUrl))}" alt="${escapeHtml(item.title)}">` : '<div class="portfolio-image-empty">画像なし</div>'}
           <div class="portfolio-copy"><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.summary)}</p>
           ${(item.tags || "").split(",").filter(Boolean).map(tag => `<span class="tag">${escapeHtml(tag.trim())}</span>`).join("")}
-          ${safeHttpUrl(item.url) ? `<a class="portfolio-link" href="${escapeHtml(safeHttpUrl(item.url))}" target="_blank" rel="noopener noreferrer">作品を見る ↗</a>` : ""}</div>
+          ${safeHttpUrl(item.url) ? `<a class="portfolio-link" href="${escapeHtml(safeHttpUrl(item.url))}" target="_blank" rel="noopener noreferrer">作品を見る ↗</a>` : ""}
+          ${state.authenticated ? `<button class="delete-button" data-delete-portfolio="${item.id}" type="button">削除</button>` : ""}</div>
         </article>`).join("")
       : '<p class="portfolio-empty">公開中の作品はまだありません。</p>';
+    document.querySelectorAll("[data-delete-portfolio]").forEach(button => button.addEventListener("click", async () => {
+      if (!confirm("この作品を削除しますか？")) return;
+      button.disabled = true;
+      try {
+        await api(`/api/portfolio/${button.dataset.deletePortfolio}`, { method:"DELETE", body:"{}" });
+        await loadPortfolio();
+      } catch (error) {
+        button.disabled = false;
+        alert(error.message || "作品を削除できませんでした。");
+      }
+    }));
   } catch (error) {
     grid.innerHTML = `<p class="portfolio-empty" role="alert">作品を読み込めませんでした: ${escapeHtml(error.message)}</p>`;
   }
@@ -91,9 +103,22 @@ function renderBoard() {
           <h3>${escapeHtml(project.title)}</h3>
           <p>${escapeHtml(project.description || "詳細未設定")}</p>
           <div class="card-foot"><span>${project.client?.name || "未割当"}</span><span class="budget">¥${project.budget.toLocaleString()}</span></div>
+          ${state.authenticated ? `<button class="delete-button project-delete" data-delete-project="${project.id}" type="button">削除</button>` : ""}
         </article>`).join("")}
     </section>`;
   }).join("");
+  document.querySelectorAll("[data-delete-project]").forEach(button => button.addEventListener("click", async event => {
+    event.stopPropagation();
+    if (!confirm("この案件を削除しますか？")) return;
+    button.disabled = true;
+    try {
+      await api(`/api/projects/${button.dataset.deleteProject}`, { method:"DELETE", body:"{}" });
+      await loadAdmin();
+    } catch (error) {
+      button.disabled = false;
+      alert(error.message || "案件を削除できませんでした。");
+    }
+  }));
 }
 
 function renderClients() {
