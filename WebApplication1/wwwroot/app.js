@@ -54,6 +54,20 @@ async function loadAdmin() {
   ]);
   state.projects = projects; state.clients = clients; state.invoices = invoices;
   renderBoard(); renderClients(); renderInvoices();
+  renderCompletedProjects();
+}
+
+function renderCompletedProjects() {
+  const completed = state.projects.filter(project => project.status === "Complete");
+  document.querySelector("#completedProjectRows").innerHTML = completed.map(project => `
+    <tr>
+      <td>${escapeHtml(project.title)}</td>
+      <td>${escapeHtml(project.client?.name || "未割当")}</td>
+      <td>${escapeHtml(project.description || "詳細未設定")}</td>
+      <td>¥${project.budget.toLocaleString()}</td>
+      <td>${project.dueDate ? new Date(project.dueDate).toLocaleDateString("ja-JP") : "未設定"}</td>
+    </tr>`).join("");
+  document.querySelector("#noCompletedProjects").classList.toggle("hidden", completed.length > 0);
 }
 
 async function loadPortfolio() {
@@ -67,7 +81,7 @@ async function loadPortfolio() {
           <div class="portfolio-copy"><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.summary)}</p>
           ${(item.tags || "").split(",").filter(Boolean).map(tag => `<span class="tag">${escapeHtml(tag.trim())}</span>`).join("")}
           ${safeHttpUrl(item.url) ? `<a class="portfolio-link" href="${escapeHtml(safeHttpUrl(item.url))}" target="_blank" rel="noopener noreferrer">作品を見る ↗</a>` : ""}
-          ${state.authenticated ? `<button class="delete-button" data-delete-portfolio="${item.id}" type="button">削除</button>` : ""}</div>
+          ${state.role === "Admin" ? `<button class="delete-button" data-delete-portfolio="${item.id}" type="button">削除</button>` : ""}</div>
         </article>`).join("")
       : '<p class="portfolio-empty">公開中の作品はまだありません。</p>';
     document.querySelectorAll("[data-delete-portfolio]").forEach(button => button.addEventListener("click", async () => {
@@ -103,7 +117,7 @@ function renderBoard() {
           <h3>${escapeHtml(project.title)}</h3>
           <p>${escapeHtml(project.description || "詳細未設定")}</p>
           <div class="card-foot"><span>${project.client?.name || "未割当"}</span><span class="budget">¥${project.budget.toLocaleString()}</span></div>
-          ${state.authenticated ? `<button class="delete-button project-delete" data-delete-project="${project.id}" type="button">削除</button>` : ""}
+          ${state.role === "Admin" ? `<button class="delete-button project-delete" data-delete-project="${project.id}" type="button">削除</button>` : ""}
         </article>`).join("")}
     </section>`;
   }).join("");
@@ -123,14 +137,36 @@ function renderBoard() {
 
 function renderClients() {
   document.querySelector("#clientRows").innerHTML = state.clients.map(client =>
-    `<tr><td>${escapeHtml(client.name)}</td><td>${escapeHtml(client.company)}</td><td>${escapeHtml(client.email)}</td><td>${escapeHtml(client.phone)}</td></tr>`
+    `<tr><td>${escapeHtml(client.name)}</td><td>${escapeHtml(client.company)}</td><td>${escapeHtml(client.email)}</td><td>${escapeHtml(client.phone)}</td>${state.role === "Admin" ? `<td><button class="delete-button" data-delete-client="${client.id}" type="button">削除</button></td>` : ""}</tr>`
   ).join("");
+  document.querySelectorAll("[data-delete-client]").forEach(button => button.addEventListener("click", async () => {
+    if (!confirm("このクライアントを削除しますか？")) return;
+    button.disabled = true;
+    try {
+      await api(`/api/clients/${button.dataset.deleteClient}`, { method:"DELETE", body:"{}" });
+      await loadAdmin();
+    } catch (error) {
+      button.disabled = false;
+      alert(error.message || "クライアントを削除できませんでした。");
+    }
+  }));
 }
 
 function renderInvoices() {
   document.querySelector("#invoiceRows").innerHTML = state.invoices.map(invoice =>
-    `<tr><td>${escapeHtml(invoice.number)}</td><td>${invoice.projectId}</td><td>¥${invoice.amount.toLocaleString()}</td><td>${new Date(invoice.dueDate).toLocaleDateString("ja-JP")}</td><td>${invoice.paid ? "支払済" : "未払い"}</td></tr>`
+    `<tr><td>${escapeHtml(invoice.number)}</td><td>${invoice.projectId}</td><td>¥${invoice.amount.toLocaleString()}</td><td>${new Date(invoice.dueDate).toLocaleDateString("ja-JP")}</td><td>${invoice.paid ? "支払済" : "未払い"}</td>${state.role === "Admin" ? `<td><button class="delete-button" data-delete-invoice="${invoice.id}" type="button">削除</button></td>` : ""}</tr>`
   ).join("");
+  document.querySelectorAll("[data-delete-invoice]").forEach(button => button.addEventListener("click", async () => {
+    if (!confirm("この請求情報を削除しますか？")) return;
+    button.disabled = true;
+    try {
+      await api(`/api/invoices/${button.dataset.deleteInvoice}`, { method:"DELETE", body:"{}" });
+      await loadAdmin();
+    } catch (error) {
+      button.disabled = false;
+      alert(error.message || "請求情報を削除できませんでした。");
+    }
+  }));
 }
 
 async function loadPendingUsers() {
@@ -140,7 +176,7 @@ async function loadPendingUsers() {
       <td>${escapeHtml(user.username)}</td>
       <td>${escapeHtml(user.email)}</td>
       <td>${new Date(user.createdAt).toLocaleString("ja-JP")}</td>
-      <td><button class="approve-button" data-user-id="${user.id}">承認する</button></td>
+      <td><button class="approve-button" data-user-id="${user.id}">承認する</button> <button class="delete-button" data-delete-user="${user.id}" type="button">申請を削除</button></td>
     </tr>`).join("");
   document.querySelector("#noPendingUsers").classList.toggle("hidden", users.length > 0);
   document.querySelectorAll(".approve-button").forEach(button => button.addEventListener("click", async () => {
@@ -151,6 +187,17 @@ async function loadPendingUsers() {
     } catch (error) {
       button.disabled = false;
       alert(error.message || "承認に失敗しました。");
+    }
+  }));
+  document.querySelectorAll("[data-delete-user]").forEach(button => button.addEventListener("click", async () => {
+    if (!confirm("このアカウント申請を削除しますか？")) return;
+    button.disabled = true;
+    try {
+      await api(`/api/admin/users/${button.dataset.deleteUser}`, { method:"DELETE", body:"{}" });
+      await loadPendingUsers();
+    } catch (error) {
+      button.disabled = false;
+      alert(error.message || "申請を削除できませんでした。");
     }
   }));
 }
@@ -183,11 +230,13 @@ function showView(requestedView) {
   document.querySelector(`.nav-item[data-view="${view}"]`)?.classList.add("active");
   document.querySelectorAll(".view").forEach(section => section.classList.add("hidden"));
   document.querySelector(`#${view}View`).classList.remove("hidden");
-  const titles = { board:"案件ボード",portfolio:"ポートフォリオ",clients:"クライアント",billing:"請求・見積",users:"ユーザー承認" };
+  const titles = { board:"案件ボード",portfolio:"ポートフォリオ",completed:"完了案件",clients:"クライアント",billing:"請求・見積",users:"ユーザー承認" };
   document.querySelector("#pageTitle").textContent = titles[view];
   document.querySelector("#eyebrow").textContent = view === "board" ? "WORKFLOW" : "LUCK ABYSS STUDIO";
+  document.querySelector("#addButton").hidden = !state.authenticated || view === "completed";
   document.querySelector("#addButton").textContent = view === "portfolio" ? "+ 作品を追加" : "+ 新規案件";
   if (view === "portfolio") loadPortfolio();
+  if (view === "completed") renderCompletedProjects();
   if (view === "users") loadPendingUsers().catch(error => {
     document.querySelector("#pendingUserRows").innerHTML =
       `<tr><td colspan="4" role="alert">${escapeHtml(error.message || "申請一覧を読み込めませんでした。")}</td></tr>`;

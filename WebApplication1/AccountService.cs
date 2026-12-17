@@ -16,6 +16,7 @@ public interface IAccountService
     Task<AccountAuthenticationResult> AuthenticateAsync(LoginRequest request, CancellationToken ct);
     Task<IReadOnlyList<PendingUserResponse>> GetPendingAsync(CancellationToken ct);
     Task<bool> ApproveAsync(int id, CancellationToken ct);
+    Task<bool> DeletePendingAsync(int id, CancellationToken ct);
 }
 
 public sealed class AccountService(
@@ -91,6 +92,19 @@ public sealed class AccountService(
             return false;
 
         user.IsApproved = true;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> DeletePendingAsync(int id, CancellationToken ct)
+    {
+        var user = await db.Users.SingleOrDefaultAsync(
+            item => item.Id == id && item.Role == AppUserRole.Member && !item.IsApproved,
+            ct);
+        if (user is null)
+            return false;
+
+        db.Users.Remove(user);
         await db.SaveChangesAsync(ct);
         return true;
     }

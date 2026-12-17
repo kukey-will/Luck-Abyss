@@ -9,11 +9,13 @@ public interface IAppService
     Task<IReadOnlyList<PortfolioItem>> GetPortfolioAsync(int? userId, bool isAdmin, CancellationToken ct);
     Task<IReadOnlyList<Invoice>> GetInvoicesAsync(int userId, bool isAdmin, CancellationToken ct);
     Task<Client> CreateClientAsync(ClientRequest request, int ownerUserId, CancellationToken ct);
+    Task<bool> DeleteClientAsync(int id, CancellationToken ct);
     Task<Project> CreateProjectAsync(ProjectRequest request, int ownerUserId, bool isAdmin, CancellationToken ct);
     Task<Project?> UpdateProjectAsync(int id, ProjectRequest request, int userId, bool isAdmin, CancellationToken ct);
     Task<bool> DeleteProjectAsync(int id, int userId, bool isAdmin, CancellationToken ct);
     Task<PortfolioItem> CreatePortfolioAsync(CreatePortfolioRequest request, int ownerUserId, CancellationToken ct);
     Task<bool> DeletePortfolioAsync(int id, int userId, bool isAdmin, CancellationToken ct);
+    Task<bool> DeleteInvoiceAsync(int id, CancellationToken ct);
     Task<ProjectTask?> CreateTaskAsync(int projectId, TaskRequest request, int userId, bool isAdmin, CancellationToken ct);
     Task<bool> ToggleTaskAsync(int id, int userId, bool isAdmin, CancellationToken ct);
     Task<bool> CanAccessClientAsync(int clientId, int userId, bool isAdmin, CancellationToken ct);
@@ -67,6 +69,15 @@ public sealed class AppService(
         db.Clients.Add(client);
         await db.SaveChangesAsync(ct);
         return client;
+    }
+
+    public async Task<bool> DeleteClientAsync(int id, CancellationToken ct)
+    {
+        var client = await db.Clients.FindAsync([id], ct);
+        if (client is null) return false;
+        db.Clients.Remove(client);
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task<Project> CreateProjectAsync(
@@ -178,6 +189,15 @@ public sealed class AppService(
         }
 
         db.PortfolioItems.Remove(item);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> DeleteInvoiceAsync(int id, CancellationToken ct)
+    {
+        var invoice = await db.Invoices.FindAsync([id], ct);
+        if (invoice is null) return false;
+        db.Invoices.Remove(invoice);
         await db.SaveChangesAsync(ct);
         return true;
     }

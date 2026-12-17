@@ -161,7 +161,8 @@ app.MapDelete("/api/portfolio/{id:int}", async Task<Results<NoContent, NotFound>
     int id, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
     await service.DeletePortfolioAsync(id, GetUserId(user), IsAdmin(user), ct)
         ? TypedResults.NoContent()
-        : TypedResults.NotFound()).RequireAuthorization();
+        : TypedResults.NotFound())
+    .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
 
 app.MapGet("/api/clients", async (ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
     TypedResults.Ok(await service.GetClientsAsync(GetUserId(user), IsAdmin(user), ct))).RequireAuthorization();
@@ -171,6 +172,13 @@ app.MapPost("/api/clients", async (ClientRequest request, ClaimsPrincipal user, 
     var client = await service.CreateClientAsync(request, GetUserId(user), ct);
     return TypedResults.Created($"/api/clients/{client.Id}", client);
 }).RequireAuthorization();
+
+app.MapDelete("/api/clients/{id:int}", async Task<Results<NoContent, NotFound>> (
+    int id, IAppService service, CancellationToken ct) =>
+    await service.DeleteClientAsync(id, ct)
+        ? TypedResults.NoContent()
+        : TypedResults.NotFound())
+    .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
 
 app.MapGet("/api/projects", async (ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
     TypedResults.Ok(await service.GetProjectsAsync(GetUserId(user), IsAdmin(user), ct))).RequireAuthorization();
@@ -217,7 +225,8 @@ app.MapDelete("/api/projects/{id:int}", async Task<Results<NoContent, NotFound>>
     int id, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
     await service.DeleteProjectAsync(id, GetUserId(user), IsAdmin(user), ct)
         ? TypedResults.NoContent()
-        : TypedResults.NotFound()).RequireAuthorization();
+        : TypedResults.NotFound())
+    .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
 
 app.MapPost("/api/projects/{projectId:int}/tasks", async Task<Results<Created<ProjectTask>, NotFound>> (
     int projectId, TaskRequest request, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
@@ -237,6 +246,13 @@ app.MapPatch("/api/tasks/{id:int}/toggle", async Task<Results<Ok, NotFound>> (
 app.MapGet("/api/invoices", async (ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
     TypedResults.Ok(await service.GetInvoicesAsync(GetUserId(user), IsAdmin(user), ct))).RequireAuthorization();
 
+app.MapDelete("/api/invoices/{id:int}", async Task<Results<NoContent, NotFound>> (
+    int id, IAppService service, CancellationToken ct) =>
+    await service.DeleteInvoiceAsync(id, ct)
+        ? TypedResults.NoContent()
+        : TypedResults.NotFound())
+    .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
+
 app.MapGet("/api/admin/users/pending", async (IAccountService accounts, CancellationToken ct) =>
     TypedResults.Ok(await accounts.GetPendingAsync(ct)))
     .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
@@ -244,6 +260,13 @@ app.MapGet("/api/admin/users/pending", async (IAccountService accounts, Cancella
 app.MapPost("/api/admin/users/{id:int}/approve", async Task<Results<Ok, NotFound>> (
     int id, IAccountService accounts, CancellationToken ct) =>
     await accounts.ApproveAsync(id, ct) ? TypedResults.Ok() : TypedResults.NotFound())
+    .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
+
+app.MapDelete("/api/admin/users/{id:int}", async Task<Results<NoContent, NotFound>> (
+    int id, IAccountService accounts, CancellationToken ct) =>
+    await accounts.DeletePendingAsync(id, ct)
+        ? TypedResults.NoContent()
+        : TypedResults.NotFound())
     .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
 
 app.MapFallbackToFile("index.html");
