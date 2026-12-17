@@ -1,5 +1,5 @@
 const state = { authenticated:false, role:null, currentView:"portfolio", projects:[], clients:[], portfolio:[], invoices:[] };
-const statuses = ["Lead","Proposal","Active","Review","Complete"];
+const statuses = ["Lead","Proposal","Active","Review"];
 const statusNames = { Lead:"リード",Proposal:"提案",Active:"進行中",Review:"レビュー",Complete:"完了" };
 
 async function api(path, options={}) {
