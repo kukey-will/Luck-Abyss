@@ -141,7 +141,7 @@ public sealed record LoginRequest
 /// <summary>Information required to request an individual account.</summary>
 public sealed record RegisterRequest
 {
-    [Required, MinLength(3), MaxLength(32), RegularExpression("^[a-zA-Z0-9._-]+$")]
+    [Required, MinLength(3), MaxLength(32)]
     public required string Username { get; init; }
 
     [Required, EmailAddress, MaxLength(254)]
@@ -181,7 +181,7 @@ public sealed record ProfileResponse(
 /// <summary>Payload for updating the signed-in account profile.</summary>
 public sealed record UpdateProfileRequest
 {
-    [Required, MinLength(3), MaxLength(32), RegularExpression("^[a-zA-Z0-9._-]+$")]
+    [Required, MinLength(3), MaxLength(32)]
     public required string Username { get; init; }
 
     [Required, EmailAddress, MaxLength(254)]

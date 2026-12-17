@@ -73,6 +73,13 @@ app.MapPost("/api/auth/register", async Task<Results<Accepted<RegistrationRespon
     RegisterRequest request, IAccountService accounts, CancellationToken ct) =>
 {
     var status = await accounts.RegisterAsync(request, ct);
+    if (status == AccountRegistrationStatus.InvalidUsername)
+        return TypedResults.BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "登録できません",
+            Detail = "ユーザー名は3〜32文字の半角英数字、.、_、-で入力してください。"
+        });
     if (status == AccountRegistrationStatus.Duplicate)
         return TypedResults.Conflict(new ProblemDetails
         {
@@ -155,6 +162,13 @@ app.MapPut("/api/auth/me", async Task<Results<Ok<ProfileResponse>, Conflict<Prob
     var status = await accounts.UpdateProfileAsync(userId, request, ct);
     if (status == AccountProfileUpdateStatus.NotFound)
         return TypedResults.NotFound();
+    if (status == AccountProfileUpdateStatus.InvalidUsername)
+        return TypedResults.BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "プロフィールを更新できません",
+            Detail = "ユーザー名は3〜32文字の半角英数字、.、_、-で入力してください。"
+        });
     if (status == AccountProfileUpdateStatus.InvalidPassword)
         return TypedResults.BadRequest(new ProblemDetails
         {

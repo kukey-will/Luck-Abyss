@@ -275,6 +275,10 @@ function hasWildcardPassword(value) {
   return /[*?\[\]]/.test(value);
 }
 
+function isValidUsername(value) {
+  return /^[A-Za-z0-9._-]{3,32}$/.test(value);
+}
+
 function showView(requestedView) {
   const adminOnlyViews = ["users"];
   const authOnlyViews = ["board","completed","clients","billing","mypage"];
@@ -449,6 +453,10 @@ document.querySelector("#registerForm").addEventListener("submit", async event =
   const form = new FormData(event.currentTarget);
   const error = document.querySelector("#registerError");
   error.textContent = "";
+  if (!isValidUsername(String(form.get("username") || ""))) {
+    error.textContent = "ユーザー名は3〜32文字の半角英数字、.、_、-で入力してください。";
+    return;
+  }
   if (form.get("password") !== form.get("confirmPassword")) {
     error.textContent = "確認用パスワードが一致しません。";
     return;
@@ -515,6 +523,10 @@ document.querySelector("#profileForm").addEventListener("submit", async event =>
   const form = new FormData(event.currentTarget);
   const error = document.querySelector("#profileError");
   error.textContent = "";
+  if (!isValidUsername(String(form.get("username") || ""))) {
+    error.textContent = "ユーザー名は3〜32文字の半角英数字、.、_、-で入力してください。";
+    return;
+  }
   const password = String(form.get("password") || "");
   if (password && (password.length < 6 || hasWildcardPassword(password))) {
     error.textContent = "パスワードは6文字以上で、ワイルドカード（*、?、[、]）は使用できません。";

@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace WebApplication1;
 
-public enum AccountRegistrationStatus { Created, Duplicate, InvalidConsent, InvalidPassword }
+public enum AccountRegistrationStatus { Created, Duplicate, InvalidConsent, InvalidPassword, InvalidUsername }
 public enum AccountAuthenticationStatus { Authenticated, InvalidCredentials, PendingApproval }
 
 public sealed record AccountAuthenticationResult(
@@ -21,7 +21,7 @@ public interface IAccountService
     Task<AccountProfileUpdateStatus> UpdateProfileAsync(int userId, UpdateProfileRequest request, CancellationToken ct);
 }
 
-public enum AccountProfileUpdateStatus { Updated, Duplicate, NotFound, InvalidPassword, InvalidAvatar }
+public enum AccountProfileUpdateStatus { Updated, Duplicate, NotFound, InvalidPassword, InvalidAvatar, InvalidUsername }
 
 public sealed class AccountService(
     AppDbContext db,
@@ -31,6 +31,8 @@ public sealed class AccountService(
 {
     public async Task<AccountRegistrationStatus> RegisterAsync(RegisterRequest request, CancellationToken ct)
     {
+        if (!IsValidUsername(request.Username))
+            return AccountRegistrationStatus.InvalidUsername;
         if (!IsPasswordAllowed(request.Password))
             return AccountRegistrationStatus.InvalidPassword;
         if (!request.AcceptedTerms || !request.AcceptedPrivacy)
@@ -38,6 +40,8 @@ public sealed class AccountService(
 
         var username = request.Username.Trim();
         var email = request.Email.Trim();
+        if (!IsValidUsername(username))
+            return AccountRegistrationStatus.InvalidUsername;
         var normalizedUsername = username.ToUpperInvariant();
         var normalizedEmail = email.ToUpperInvariant();
 
@@ -218,4 +222,12 @@ public sealed class AccountService(
     private static bool IsPasswordAllowed(string password) =>
         password.Length >= 6 &&
         password.IndexOfAny(['*', '?', '[', ']']) < 0;
+
+    private static bool IsValidUsername(string username) =>
+        username.Length >= 3 &&
+        username.Length <= 32 &&
+        username.All(character =>
+            char.IsAsciiLetter(character) ||
+            char.IsAsciiDigit(character) ||
+            character is '.' or '_' or '-');
 }
