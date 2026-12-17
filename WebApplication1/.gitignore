@@ -1,0 +1,5 @@
+.env
+abyss.db*
+bin/
+obj/
+wwwroot/uploads/

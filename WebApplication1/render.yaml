@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: luck-abyss
+    runtime: docker
+    plan: 0.5c-512mb
+    region: singapore
+    rootDir: WebApplication1
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    disk:
+      name: luck-abyss-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_HTTP_PORTS
+        value: "10000"
+      - key: ConnectionStrings__Default
+        value: "Data Source=/data/abyss.db"
+      - key: Portfolio__UploadDirectory
+        value: /data/uploads
+      - key: BootstrapAdmin__Username
+        value: admin
+      - key: BootstrapAdmin__Email
+        value: admin@example.com
+      - key: BootstrapAdmin__Password
+        sync: false

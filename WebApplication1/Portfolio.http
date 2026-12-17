@@ -1,0 +1,27 @@
+@baseUrl = http://localhost:5095
+
+### Public portfolio list
+GET {{baseUrl}}/api/portfolio
+
+### Administrator login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "admin"
+}
+
+### Create a portfolio item with an uploaded PNG
+POST {{baseUrl}}/api/portfolio
+Content-Type: application/json
+
+{
+  "title": "Sample identity",
+  "summary": "A concise description of the design and project.",
+  "imageData": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jg7sAAAAASUVORK5CYII=",
+  "imageContentType": "image/png",
+  "url": "https://example.com",
+  "tags": "Branding,Web",
+  "published": true
+}

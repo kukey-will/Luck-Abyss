@@ -1,0 +1,254 @@
+using System.Security.Claims;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.FileProviders;
+using WebApplication1;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddOpenApi();
+builder.Services.AddValidation();
+builder.Services.AddProblemDetails();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=abyss.db"));
+
+builder.Services.AddScoped<IAppService, AppService>();
+builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+builder.Services
+    .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/api/auth/login";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+    });
+builder.Services.AddAuthorization();
+
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await DatabaseInitializer.InitializeAsync(
+        db,
+        scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>(),
+        builder.Configuration,
+        builder.Environment);
+}
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseDefaultFiles();
+app.UseStaticFiles();
+var portfolioUploadDirectory = builder.Configuration["Portfolio:UploadDirectory"];
+if (!string.IsNullOrWhiteSpace(portfolioUploadDirectory))
+{
+    var uploadPath = Path.GetFullPath(portfolioUploadDirectory);
+    Directory.CreateDirectory(uploadPath);
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(uploadPath),
+        RequestPath = "/uploads"
+    });
+}
+app.UseAuthentication();
+app.UseAuthorization();
+
+if (app.Environment.IsDevelopment())
+    app.MapOpenApi();
+
+app.MapPost("/api/auth/register", async Task<Results<Accepted<RegistrationResponse>, Conflict<ProblemDetails>>> (
+    RegisterRequest request, IAccountService accounts, CancellationToken ct) =>
+{
+    var status = await accounts.RegisterAsync(request, ct);
+    if (status == AccountRegistrationStatus.Duplicate)
+        return TypedResults.Conflict(new ProblemDetails
+        {
+            Status = StatusCodes.Status409Conflict,
+            Title = "登録できません",
+            Detail = "そのユーザー名またはメールアドレスは既に使われています。"
+        });
+
+    return TypedResults.Accepted(uri: (string?)null, value: new RegistrationResponse(
+        "登録申請を受け付けました。管理者の承認後にログインできます。"));
+})
+    .WithName("RegisterAccount")
+    .WithSummary("Request a new account")
+    .WithDescription("Creates an individual account in pending state until an administrator approves it.");
+
+app.MapPost("/api/auth/login", async Task<Results<Ok<LoginResponse>, UnauthorizedHttpResult, ProblemHttpResult>> (
+    LoginRequest request, HttpContext context, IAccountService accounts, CancellationToken ct) =>
+{
+    var result = await accounts.AuthenticateAsync(request, ct);
+    if (result.Status == AccountAuthenticationStatus.InvalidCredentials || result.User is null)
+        return TypedResults.Unauthorized();
+    if (result.Status == AccountAuthenticationStatus.PendingApproval)
+        return TypedResults.Problem(
+            statusCode: StatusCodes.Status403Forbidden,
+            title: "承認待ち",
+            detail: "管理者の承認後にログインできます。");
+
+    var user = result.User;
+    var claims = new[]
+    {
+        new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+        new Claim(ClaimTypes.Name, user.Username),
+        new Claim(ClaimTypes.Role, user.Role.ToString())
+    };
+    var principal = new ClaimsPrincipal(
+        new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+    return TypedResults.Ok(new LoginResponse(user.Username, user.Role.ToString()));
+});
+
+app.MapPost("/api/auth/logout", async (HttpContext context) =>
+{
+    await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    return Results.NoContent();
+}).RequireAuthorization();
+
+app.MapGet("/api/auth/me", (ClaimsPrincipal user) =>
+    user.Identity?.IsAuthenticated == true
+        ? Results.Ok(new { name = user.Identity.Name, role = user.FindFirstValue(ClaimTypes.Role) })
+        : Results.Unauthorized());
+
+app.MapGet("/api/portfolio", async (ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+{
+    var userId = user.Identity?.IsAuthenticated == true ? GetUserId(user) : (int?)null;
+    var isAdmin = user.IsInRole(nameof(AppUserRole.Admin));
+    return TypedResults.Ok(await service.GetPortfolioAsync(userId, isAdmin, ct));
+});
+
+app.MapPost("/api/portfolio", async Task<Results<Created<PortfolioItem>, BadRequest<ProblemDetails>>> (
+    CreatePortfolioRequest request, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+{
+    PortfolioItem item;
+    try
+    {
+        item = await service.CreatePortfolioAsync(request, GetUserId(user), ct);
+    }
+    catch (InvalidDataException exception)
+    {
+        return TypedResults.BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "画像を登録できません",
+            Detail = exception.Message
+        });
+    }
+
+    return TypedResults.Created($"/api/portfolio/{item.Id}", item);
+})
+    .WithName("CreatePortfolioItem")
+    .WithSummary("Create a portfolio item")
+    .WithDescription("Creates a portfolio item with a JPEG, PNG, or WebP image up to 5 MB.")
+    .WithMetadata(new RequestSizeLimitAttribute(8 * 1024 * 1024))
+    .RequireAuthorization();
+
+app.MapGet("/api/clients", async (ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+    TypedResults.Ok(await service.GetClientsAsync(GetUserId(user), IsAdmin(user), ct))).RequireAuthorization();
+
+app.MapPost("/api/clients", async (ClientRequest request, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+{
+    var client = await service.CreateClientAsync(request, GetUserId(user), ct);
+    return TypedResults.Created($"/api/clients/{client.Id}", client);
+}).RequireAuthorization();
+
+app.MapGet("/api/projects", async (ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+    TypedResults.Ok(await service.GetProjectsAsync(GetUserId(user), IsAdmin(user), ct))).RequireAuthorization();
+
+app.MapPost("/api/projects", async Task<Results<Created<Project>, BadRequest<ProblemDetails>>> (
+    ProjectRequest request, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+{
+    var userId = GetUserId(user);
+    var isAdmin = IsAdmin(user);
+    if (request.ClientId is int clientId &&
+        !await service.CanAccessClientAsync(clientId, userId, isAdmin, ct))
+        return TypedResults.BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "クライアントを選択できません",
+            Detail = "このアカウントで利用できるクライアントを選択してください。"
+        });
+
+    var project = await service.CreateProjectAsync(request, userId, isAdmin, ct);
+    return TypedResults.Created($"/api/projects/{project.Id}", project);
+}).RequireAuthorization();
+
+app.MapPut("/api/projects/{id:int}", async Task<Results<Ok<Project>, NotFound, BadRequest<ProblemDetails>>> (
+    int id, ProjectRequest request, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+{
+    var userId = GetUserId(user);
+    var isAdmin = IsAdmin(user);
+    if (request.ClientId is int clientId &&
+        !await service.CanAccessClientAsync(clientId, userId, isAdmin, ct))
+        return TypedResults.BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "クライアントを選択できません",
+            Detail = "このアカウントで利用できるクライアントを選択してください。"
+        });
+
+    var project = await service.UpdateProjectAsync(id, request, userId, isAdmin, ct);
+    return project is null
+        ? TypedResults.NotFound()
+        : TypedResults.Ok(project);
+}).RequireAuthorization();
+
+app.MapDelete("/api/projects/{id:int}", async Task<Results<NoContent, NotFound>> (
+    int id, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+    await service.DeleteProjectAsync(id, GetUserId(user), IsAdmin(user), ct)
+        ? TypedResults.NoContent()
+        : TypedResults.NotFound()).RequireAuthorization();
+
+app.MapPost("/api/projects/{projectId:int}/tasks", async Task<Results<Created<ProjectTask>, NotFound>> (
+    int projectId, TaskRequest request, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+{
+    var task = await service.CreateTaskAsync(projectId, request, GetUserId(user), IsAdmin(user), ct);
+    if (task is null)
+        return TypedResults.NotFound();
+    return TypedResults.Created($"/api/tasks/{task.Id}", task);
+}).RequireAuthorization();
+
+app.MapPatch("/api/tasks/{id:int}/toggle", async Task<Results<Ok, NotFound>> (
+    int id, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+    await service.ToggleTaskAsync(id, GetUserId(user), IsAdmin(user), ct)
+        ? TypedResults.Ok()
+        : TypedResults.NotFound()).RequireAuthorization();
+
+app.MapGet("/api/invoices", async (ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+    TypedResults.Ok(await service.GetInvoicesAsync(GetUserId(user), IsAdmin(user), ct))).RequireAuthorization();
+
+app.MapGet("/api/admin/users/pending", async (IAccountService accounts, CancellationToken ct) =>
+    TypedResults.Ok(await accounts.GetPendingAsync(ct)))
+    .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
+
+app.MapPost("/api/admin/users/{id:int}/approve", async Task<Results<Ok, NotFound>> (
+    int id, IAccountService accounts, CancellationToken ct) =>
+    await accounts.ApproveAsync(id, ct) ? TypedResults.Ok() : TypedResults.NotFound())
+    .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
+
+app.MapFallbackToFile("index.html");
+
+app.Run();
+
+static int GetUserId(ClaimsPrincipal user)
+{
+    if (int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        return userId;
+    throw new InvalidOperationException("The authenticated account does not contain a user identifier.");
+}
+
+static bool IsAdmin(ClaimsPrincipal user) => user.IsInRole(nameof(AppUserRole.Admin));

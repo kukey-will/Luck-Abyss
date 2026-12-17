@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#29352d">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <title>LUCK Abyss — Creative Studio</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="LUCK Abyss">
+      <img class="brand-title" src="/luck-abyss-title.png" alt="LUCK Abyss">
+      <img class="brand-icon" src="/icon-192.png" alt="">
+    </a>
+    <nav>
+      <button class="nav-item" data-view="board" data-authenticated-only hidden>案件ボード</button>
+      <button class="nav-item active" data-view="portfolio">ポートフォリオ</button>
+      <button class="nav-item" data-view="clients" data-authenticated-only hidden>クライアント</button>
+      <button class="nav-item" data-view="billing" data-authenticated-only hidden>請求・見積</button>
+      <button class="nav-item" data-view="users" data-admin-only hidden>ユーザー承認</button>
+    </nav>
+    <button class="login-button" id="authButton" hidden>ログアウト</button>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow" id="eyebrow">LUCK ABYSS STUDIO</p>
+        <h1 id="pageTitle">ポートフォリオ</h1>
+      </div>
+      <button class="primary" id="addButton" hidden>+ 新規案件</button>
+    </header>
+
+    <section id="boardView" class="view hidden">
+      <div class="metrics" id="metrics"></div>
+      <div class="kanban" id="kanban"></div>
+    </section>
+
+    <section id="portfolioView" class="view">
+      <p class="portfolio-contact-note">依頼希望のユーザーへはポートフォリオ内のメールアドレスもしくはホームページURLからご連絡ください。</p>
+      <div class="portfolio-grid" id="portfolioGrid"></div>
+    </section>
+
+    <section id="clientsView" class="view hidden">
+      <div class="table-card"><table><thead><tr><th>クライアント</th><th>会社</th><th>メール</th><th>電話</th></tr></thead><tbody id="clientRows"></tbody></table></div>
+    </section>
+
+    <section id="billingView" class="view hidden">
+      <div class="table-card"><table><thead><tr><th>請求番号</th><th>案件</th><th>金額</th><th>期限</th><th>状態</th></tr></thead><tbody id="invoiceRows"></tbody></table></div>
+    </section>
+
+    <section id="usersView" class="view hidden">
+      <div class="table-card"><table><thead><tr><th>ユーザー名</th><th>メールアドレス</th><th>申請日時</th><th>操作</th></tr></thead><tbody id="pendingUserRows"></tbody></table></div>
+      <p class="portfolio-empty hidden" id="noPendingUsers">承認待ちのユーザーはいません。</p>
+    </section>
+  </main>
+
+  <dialog id="projectDialog">
+    <form id="projectForm" method="dialog">
+      <button class="close" type="button" id="closeProject">×</button>
+      <p class="eyebrow">NEW PROJECT</p>
+      <h2>案件を追加</h2>
+      <label>案件名<input name="title" required></label>
+      <label>概要<textarea name="description" rows="3"></textarea></label>
+      <div class="form-row">
+        <label>ステータス<select name="status"><option>Lead</option><option>Proposal</option><option>Active</option><option>Review</option><option>Complete</option></select></label>
+        <label>予算（円）<input name="budget" type="number" value="0"></label>
+      </div>
+      <label>納期<input name="dueDate" type="date"></label>
+      <button class="primary wide" type="submit">保存する</button>
+    </form>
+  </dialog>
+
+  <dialog id="portfolioDialog">
+    <form id="portfolioForm" method="dialog">
+      <button class="close" type="button" id="closePortfolio">×</button>
+      <p class="eyebrow">NEW PORTFOLIO</p>
+      <h2>作品を追加</h2>
+      <label>作品名<input name="title" maxlength="120" required></label>
+      <label>紹介文<textarea name="summary" rows="4" maxlength="2000" required></textarea></label>
+      <label>作品画像（JPEG / PNG / WebP、5MBまで）
+        <input id="portfolioImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" required>
+      </label>
+      <img id="portfolioImagePreview" class="image-preview hidden" alt="画像プレビュー">
+      <label>作品URL（任意）<input name="url" type="url" maxlength="2048" placeholder="https://example.com"></label>
+      <label>タグ（カンマ区切り）<input name="tags" maxlength="500" placeholder="Web, Branding"></label>
+      <label class="checkbox-label"><input name="published" type="checkbox" checked> 公開する</label>
+      <p class="form-error" id="portfolioError" role="alert"></p>
+      <button class="primary wide" type="submit">作品を保存</button>
+    </form>
+  </dialog>
+
+  <dialog id="loginDialog">
+    <form id="loginForm" method="dialog">
+      <button class="close" type="button" id="closeLogin">×</button>
+      <p class="eyebrow">ACCOUNT ACCESS</p>
+      <h2>ログイン</h2>
+      <label>ユーザー名<input name="username" autocomplete="username" required></label>
+      <label>パスワード<input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="login-error" id="loginError"></p>
+      <button class="primary wide" type="submit">ログイン</button>
+      <p class="account-prompt">アカウントをお持ちでない方は <a href="/register">新規登録</a></p>
+    </form>
+  </dialog>
+
+  <dialog id="registerDialog">
+    <form id="registerForm" method="dialog">
+      <button class="close" type="button" id="closeRegister">×</button>
+      <p class="eyebrow">CREATE ACCOUNT</p>
+      <h2>新規アカウント登録</h2>
+      <div id="registerFields">
+        <label>ユーザー名（半角英数字、記号 . _ -）<input name="username" minlength="3" maxlength="32" pattern="[a-zA-Z0-9._-]+" autocomplete="username" required></label>
+        <label>メールアドレス<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+        <label>パスワード（12文字以上）<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label>
+        <label>パスワード（確認）<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label>
+        <p class="login-error" id="registerError" role="alert"></p>
+        <button class="primary wide" type="submit">登録申請する</button>
+      </div>
+      <p class="registration-success hidden" id="registerSuccess" role="status"></p>
+      <a class="registration-login hidden" id="registrationLogin" href="/login">ログイン画面へ</a>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>
