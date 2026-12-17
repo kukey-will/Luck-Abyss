@@ -40,6 +40,10 @@ public static class DatabaseInitializer
                 throw new InvalidOperationException("Configure BootstrapAdmin:Password before running outside Development.");
 
             var password = configuredPassword ?? "admin";
+            if (password.Length < 6 || password.IndexOfAny(['*', '?', '[', ']']) >= 0)
+                throw new InvalidOperationException("BootstrapAdmin:Password must be at least 6 characters and cannot contain wildcard characters.");
+            if (password.Length < 6 || password.IndexOfAny(['*', '?', '[', ']']) >= 0)
+                throw new InvalidOperationException("BootstrapAdmin:Password must be at least 6 characters and cannot contain wildcard characters.");
             admin = new AppUser
             {
                 Username = username,

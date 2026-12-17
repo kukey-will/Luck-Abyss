@@ -147,7 +147,7 @@ public sealed record RegisterRequest
     [Required, EmailAddress, MaxLength(254)]
     public required string Email { get; init; }
 
-    [Required, MinLength(12), MaxLength(256)]
+    [Required, MinLength(6), MaxLength(256), RegularExpression(@"^[^*?\[\]]+$")]
     public required string Password { get; init; }
 
     [Required]
@@ -187,7 +187,7 @@ public sealed record UpdateProfileRequest
     [Required, EmailAddress, MaxLength(254)]
     public required string Email { get; init; }
 
-    [MaxLength(256)]
+    [MaxLength(256), RegularExpression(@"^[^*?\[\]]*$")]
     public string? Password { get; init; }
 
     public string? IconData { get; init; }

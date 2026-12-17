@@ -271,6 +271,10 @@ function safeImageUrl(value="") {
   return safeHttpUrl(value);
 }
 
+function hasWildcardPassword(value) {
+  return /[*?\[\]]/.test(value);
+}
+
 function showView(requestedView) {
   const adminOnlyViews = ["users"];
   const authOnlyViews = ["board","completed","clients","billing","mypage"];
@@ -449,6 +453,10 @@ document.querySelector("#registerForm").addEventListener("submit", async event =
     error.textContent = "確認用パスワードが一致しません。";
     return;
   }
+  if (hasWildcardPassword(String(form.get("password") || ""))) {
+    error.textContent = "パスワードにワイルドカード（*、?、[、]）は使用できません。";
+    return;
+  }
 
   try {
     const response = await fetch("/api/auth/register", {
@@ -507,6 +515,11 @@ document.querySelector("#profileForm").addEventListener("submit", async event =>
   const form = new FormData(event.currentTarget);
   const error = document.querySelector("#profileError");
   error.textContent = "";
+  const password = String(form.get("password") || "");
+  if (password && (password.length < 6 || hasWildcardPassword(password))) {
+    error.textContent = "パスワードは6文字以上で、ワイルドカード（*、?、[、]）は使用できません。";
+    return;
+  }
   try {
     const icon = form.get("icon");
     let iconData = null;

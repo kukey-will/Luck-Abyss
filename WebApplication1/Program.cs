@@ -89,6 +89,14 @@ app.MapPost("/api/auth/register", async Task<Results<Accepted<RegistrationRespon
             Detail = "利用規約とプライバシーポリシーへの同意が必要です。"
         });
 
+    if (status == AccountRegistrationStatus.InvalidPassword)
+        return TypedResults.BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "登録できません",
+            Detail = "パスワードは6文字以上で、*、?、[、]は使用できません。"
+        });
+
     return TypedResults.Accepted(uri: (string?)null, value: new RegistrationResponse(
         "登録申請を受け付けました。管理者の承認後にログインできます。"));
 })
@@ -152,7 +160,7 @@ app.MapPut("/api/auth/me", async Task<Results<Ok<ProfileResponse>, Conflict<Prob
         {
             Status = StatusCodes.Status400BadRequest,
             Title = "パスワードを変更できません",
-            Detail = "新しいパスワードは12文字以上で入力してください。"
+            Detail = "新しいパスワードは6文字以上で、*、?、[、]は使用できません。"
         });
     if (status == AccountProfileUpdateStatus.InvalidAvatar)
         return TypedResults.BadRequest(new ProblemDetails

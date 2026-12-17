@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace WebApplication1;
 
-public enum AccountRegistrationStatus { Created, Duplicate, InvalidConsent }
+public enum AccountRegistrationStatus { Created, Duplicate, InvalidConsent, InvalidPassword }
 public enum AccountAuthenticationStatus { Authenticated, InvalidCredentials, PendingApproval }
 
 public sealed record AccountAuthenticationResult(
@@ -31,6 +31,8 @@ public sealed class AccountService(
 {
     public async Task<AccountRegistrationStatus> RegisterAsync(RegisterRequest request, CancellationToken ct)
     {
+        if (!IsPasswordAllowed(request.Password))
+            return AccountRegistrationStatus.InvalidPassword;
         if (!request.AcceptedTerms || !request.AcceptedPrivacy)
             return AccountRegistrationStatus.InvalidConsent;
 
@@ -152,7 +154,7 @@ public sealed class AccountService(
         user.NormalizedEmail = normalizedEmail;
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
-            if (request.Password.Length < 12)
+            if (request.Password.Length < 6 || !IsPasswordAllowed(request.Password))
                 return AccountProfileUpdateStatus.InvalidPassword;
             user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
         }
@@ -212,4 +214,8 @@ public sealed class AccountService(
         bytes.Length >= 12 &&
         bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) &&
         bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8);
+
+    private static bool IsPasswordAllowed(string password) =>
+        password.Length >= 6 &&
+        password.IndexOfAny(['*', '?', '[', ']']) < 0;
 }
