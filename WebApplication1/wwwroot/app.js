@@ -2,6 +2,11 @@ const state = { authenticated:false, role:null, currentView:"portfolio", project
 const statuses = ["Lead","Proposal","Active","Review"];
 const statusNames = { Lead:"リード",Proposal:"提案",Active:"進行中",Review:"レビュー",Complete:"完了" };
 
+function nextStatus(status) {
+  const next = { Lead:"Proposal", Proposal:"Active", Active:"Review", Review:"Complete" };
+  return next[status] || "Complete";
+}
+
 async function api(path, options={}) {
   const response = await fetch(path, { ...options, headers:{ "Content-Type":"application/json", ...(options.headers||{}) }});
   if (!response.ok) {
@@ -117,10 +122,22 @@ function renderBoard() {
           <h3>${escapeHtml(project.title)}</h3>
           <p>${escapeHtml(project.description || "詳細未設定")}</p>
           <div class="card-foot"><span>${project.client?.name || "未割当"}</span><span class="budget">¥${project.budget.toLocaleString()}</span></div>
+          ${state.authenticated ? `<button class="step-button" data-advance-project="${project.id}" type="button">ステップアップ → ${statusNames[nextStatus(project.status)]}</button>` : ""}
           ${state.role === "Admin" ? `<button class="delete-button project-delete" data-delete-project="${project.id}" type="button">削除</button>` : ""}
         </article>`).join("")}
     </section>`;
   }).join("");
+  document.querySelectorAll("[data-advance-project]").forEach(button => button.addEventListener("click", async event => {
+    event.stopPropagation();
+    button.disabled = true;
+    try {
+      await api(`/api/projects/${button.dataset.advanceProject}/advance`, { method:"PATCH", body:"{}" });
+      await loadAdmin();
+    } catch (error) {
+      button.disabled = false;
+      alert(error.message || "ステップアップに失敗しました。");
+    }
+  }));
   document.querySelectorAll("[data-delete-project]").forEach(button => button.addEventListener("click", async event => {
     event.stopPropagation();
     if (!confirm("この案件を削除しますか？")) return;

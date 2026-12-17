@@ -221,6 +221,15 @@ app.MapPut("/api/projects/{id:int}", async Task<Results<Ok<Project>, NotFound, B
         : TypedResults.Ok(project);
 }).RequireAuthorization();
 
+app.MapPatch("/api/projects/{id:int}/advance", async Task<Results<Ok<Project>, NotFound>> (
+    int id, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
+{
+    var project = await service.AdvanceProjectAsync(id, GetUserId(user), IsAdmin(user), ct);
+    return project is null
+        ? TypedResults.NotFound()
+        : TypedResults.Ok(project);
+}).RequireAuthorization();
+
 app.MapDelete("/api/projects/{id:int}", async Task<Results<NoContent, NotFound>> (
     int id, ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
     await service.DeleteProjectAsync(id, GetUserId(user), IsAdmin(user), ct)

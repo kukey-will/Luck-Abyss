@@ -12,6 +12,7 @@ public interface IAppService
     Task<bool> DeleteClientAsync(int id, CancellationToken ct);
     Task<Project> CreateProjectAsync(ProjectRequest request, int ownerUserId, bool isAdmin, CancellationToken ct);
     Task<Project?> UpdateProjectAsync(int id, ProjectRequest request, int userId, bool isAdmin, CancellationToken ct);
+    Task<Project?> AdvanceProjectAsync(int id, int userId, bool isAdmin, CancellationToken ct);
     Task<bool> DeleteProjectAsync(int id, int userId, bool isAdmin, CancellationToken ct);
     Task<PortfolioItem> CreatePortfolioAsync(CreatePortfolioRequest request, int ownerUserId, CancellationToken ct);
     Task<bool> DeletePortfolioAsync(int id, int userId, bool isAdmin, CancellationToken ct);
@@ -105,6 +106,27 @@ public sealed class AppService(
         project.Budget = request.Budget;
         project.DueDate = request.DueDate;
         project.ClientId = request.ClientId;
+        await db.SaveChangesAsync(ct);
+        return project;
+    }
+
+    public async Task<Project?> AdvanceProjectAsync(int id, int userId, bool isAdmin, CancellationToken ct)
+    {
+        var query = db.Projects.AsQueryable();
+        if (!isAdmin)
+            query = query.Where(item => item.OwnerUserId == userId);
+        var project = await query.SingleOrDefaultAsync(item => item.Id == id, ct);
+        if (project is null || project.Status == ProjectStatus.Complete)
+            return null;
+
+        project.Status = project.Status switch
+        {
+            ProjectStatus.Lead => ProjectStatus.Proposal,
+            ProjectStatus.Proposal => ProjectStatus.Active,
+            ProjectStatus.Active => ProjectStatus.Review,
+            ProjectStatus.Review => ProjectStatus.Complete,
+            _ => project.Status
+        };
         await db.SaveChangesAsync(ct);
         return project;
     }

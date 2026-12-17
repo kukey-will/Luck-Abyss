@@ -189,6 +189,8 @@ h2 { font-size: 24px; }
 .delete-button { border: 1px solid #b8b9ad; border-radius: 6px; background: #fffefa; color: #8a4242; padding: 7px 10px; margin-top: 12px; cursor: pointer; font-size: 11px; }
 .delete-button:hover { border-color: #a34143; background: #f7eded; }
 .project-delete { width: 100%; margin-top: 10px; }
+.step-button { width: 100%; border: 1px solid #aab58a; border-radius: 6px; background: #eef0df; color: #46523e; padding: 8px 10px; margin-top: 10px; cursor: pointer; font-size: 11px; font-weight: 800; }
+.step-button:hover { background: #dde3c7; }
 
 .table-card { background: var(--card) url("/paper-texture.svg") repeat; background-size: 180px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 table { width: 100%; border-collapse: collapse; }
