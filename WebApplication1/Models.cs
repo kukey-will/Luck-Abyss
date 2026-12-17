@@ -17,6 +17,7 @@ public sealed class AppUser
     public AppUserRole Role { get; set; } = AppUserRole.Member;
     public bool IsApproved { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public string IconUrl { get; set; } = "";
 }
 
 public sealed class Client
@@ -148,6 +149,12 @@ public sealed record RegisterRequest
 
     [Required, MinLength(12), MaxLength(256)]
     public required string Password { get; init; }
+
+    [Required]
+    public bool AcceptedTerms { get; init; }
+
+    [Required]
+    public bool AcceptedPrivacy { get; init; }
 }
 
 /// <summary>Public information about an account awaiting approval.</summary>
@@ -162,3 +169,27 @@ public sealed record RegistrationResponse(string Message);
 
 /// <summary>Identity information returned after a successful login.</summary>
 public sealed record LoginResponse(string Username, string Role);
+
+/// <summary>Profile information for the signed-in account.</summary>
+public sealed record ProfileResponse(
+    int Id,
+    string Username,
+    string Email,
+    string Role,
+    string IconUrl);
+
+/// <summary>Payload for updating the signed-in account profile.</summary>
+public sealed record UpdateProfileRequest
+{
+    [Required, MinLength(3), MaxLength(32), RegularExpression("^[a-zA-Z0-9._-]+$")]
+    public required string Username { get; init; }
+
+    [Required, EmailAddress, MaxLength(254)]
+    public required string Email { get; init; }
+
+    [MaxLength(256)]
+    public string? Password { get; init; }
+
+    public string? IconData { get; init; }
+    public string? IconContentType { get; init; }
+}

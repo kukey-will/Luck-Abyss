@@ -24,7 +24,10 @@
       <button class="nav-item" data-view="billing" data-authenticated-only hidden>請求・見積</button>
       <button class="nav-item" data-view="users" data-admin-only hidden>ユーザー承認</button>
     </nav>
-    <button class="login-button" id="authButton" hidden>ログアウト</button>
+    <div class="sidebar-actions">
+      <button class="mypage-button" id="myPageButton" type="button">マイページ</button>
+      <button class="login-button" id="authButton" hidden>ログアウト</button>
+    </div>
   </aside>
 
   <main>
@@ -39,6 +42,26 @@
     <section id="boardView" class="view hidden">
       <div class="metrics" id="metrics"></div>
       <div class="kanban" id="kanban"></div>
+    </section>
+
+    <section id="mypageView" class="view hidden">
+      <div class="mypage-card">
+        <p class="eyebrow">ACCOUNT PROFILE</p>
+        <h2>マイページ</h2>
+        <form id="profileForm">
+          <div class="profile-icon-row">
+            <img id="profileIconPreview" class="profile-icon-preview" src="/icon-192.png" alt="プロフィールアイコン">
+            <label>アイコン画像（JPEG / PNG / WebP、2MBまで）
+              <input id="profileIcon" name="icon" type="file" accept="image/jpeg,image/png,image/webp">
+            </label>
+          </div>
+          <label>ユーザー名<input name="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]+" required></label>
+          <label>メールアドレス<input name="email" type="email" maxlength="254" required></label>
+          <label>新しいパスワード（変更する場合のみ、12文字以上）<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label>
+          <p class="login-error" id="profileError" role="alert"></p>
+          <button class="primary wide" type="submit">プロフィールを保存</button>
+        </form>
+      </div>
     </section>
 
     <section id="portfolioView" class="view">
@@ -128,6 +151,8 @@
         <label>メールアドレス<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
         <label>パスワード（12文字以上）<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label>
         <label>パスワード（確認）<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label>
+        <label class="consent-label"><input name="acceptedTerms" type="checkbox" required> <span><a href="/terms" target="_blank" rel="noopener noreferrer">利用規約</a>に同意します</span></label>
+        <label class="consent-label"><input name="acceptedPrivacy" type="checkbox" required> <span><a href="/privacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>に同意します</span></label>
         <p class="login-error" id="registerError" role="alert"></p>
         <button class="primary wide" type="submit">登録申請する</button>
       </div>

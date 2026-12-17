@@ -69,7 +69,7 @@ app.UseAuthorization();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
-app.MapPost("/api/auth/register", async Task<Results<Accepted<RegistrationResponse>, Conflict<ProblemDetails>>> (
+app.MapPost("/api/auth/register", async Task<Results<Accepted<RegistrationResponse>, Conflict<ProblemDetails>, BadRequest<ProblemDetails>>> (
     RegisterRequest request, IAccountService accounts, CancellationToken ct) =>
 {
     var status = await accounts.RegisterAsync(request, ct);
@@ -79,6 +79,14 @@ app.MapPost("/api/auth/register", async Task<Results<Accepted<RegistrationRespon
             Status = StatusCodes.Status409Conflict,
             Title = "登録できません",
             Detail = "そのユーザー名またはメールアドレスは既に使われています。"
+        });
+
+    if (status == AccountRegistrationStatus.InvalidConsent)
+        return TypedResults.BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "登録できません",
+            Detail = "利用規約とプライバシーポリシーへの同意が必要です。"
         });
 
     return TypedResults.Accepted(uri: (string?)null, value: new RegistrationResponse(
@@ -119,10 +127,63 @@ app.MapPost("/api/auth/logout", async (HttpContext context) =>
     return Results.NoContent();
 }).RequireAuthorization();
 
-app.MapGet("/api/auth/me", (ClaimsPrincipal user) =>
-    user.Identity?.IsAuthenticated == true
-        ? Results.Ok(new { name = user.Identity.Name, role = user.FindFirstValue(ClaimTypes.Role) })
-        : Results.Unauthorized());
+app.MapGet("/api/auth/me", async (ClaimsPrincipal user, IAccountService accounts, CancellationToken ct) =>
+{
+    if (user.Identity?.IsAuthenticated != true)
+        return Results.Unauthorized();
+    var userId = GetUserId(user);
+    var found = await accounts.GetProfileAsync(userId, ct);
+    return found is null
+        ? Results.Unauthorized()
+        : Results.Ok(found);
+});
+
+app.MapPut("/api/auth/me", async Task<Results<Ok<ProfileResponse>, Conflict<ProblemDetails>, BadRequest<ProblemDetails>, UnauthorizedHttpResult, NotFound>> (
+    UpdateProfileRequest request, HttpContext context, ClaimsPrincipal user, IAccountService accounts, CancellationToken ct) =>
+{
+    if (user.Identity?.IsAuthenticated != true)
+        return TypedResults.Unauthorized();
+    var userId = GetUserId(user);
+    var status = await accounts.UpdateProfileAsync(userId, request, ct);
+    if (status == AccountProfileUpdateStatus.NotFound)
+        return TypedResults.NotFound();
+    if (status == AccountProfileUpdateStatus.InvalidPassword)
+        return TypedResults.BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "パスワードを変更できません",
+            Detail = "新しいパスワードは12文字以上で入力してください。"
+        });
+    if (status == AccountProfileUpdateStatus.InvalidAvatar)
+        return TypedResults.BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "アイコンを保存できません",
+            Detail = "JPEG、PNG、WebP形式の2MB以下の画像を選択してください。"
+        });
+    if (status == AccountProfileUpdateStatus.Duplicate)
+        return TypedResults.Conflict(new ProblemDetails
+        {
+            Status = StatusCodes.Status409Conflict,
+            Title = "プロフィールを更新できません",
+            Detail = "そのユーザー名またはメールアドレスは既に使われています。"
+        });
+
+    var profile = await accounts.GetProfileAsync(userId, ct);
+    if (profile is null)
+        return TypedResults.NotFound();
+
+    var claims = new[]
+    {
+        new Claim(ClaimTypes.NameIdentifier, profile.Id.ToString()),
+        new Claim(ClaimTypes.Name, profile.Username),
+        new Claim(ClaimTypes.Role, profile.Role)
+    };
+    var principal = new ClaimsPrincipal(
+        new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+    return TypedResults.Ok(profile);
+}).RequireAuthorization();
 
 app.MapGet("/api/portfolio", async (ClaimsPrincipal user, IAppService service, CancellationToken ct) =>
 {
@@ -261,6 +322,9 @@ app.MapDelete("/api/invoices/{id:int}", async Task<Results<NoContent, NotFound>>
         ? TypedResults.NoContent()
         : TypedResults.NotFound())
     .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
+
+app.MapGet("/privacy", () => Results.Redirect("/privacy.html"));
+app.MapGet("/terms", () => Results.Redirect("/terms.html"));
 
 app.MapGet("/api/admin/users/pending", async (IAccountService accounts, CancellationToken ct) =>
     TypedResults.Ok(await accounts.GetPendingAsync(ct)))

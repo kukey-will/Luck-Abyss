@@ -99,10 +99,43 @@ public static class DatabaseInitializer
                 "PasswordHash" TEXT NOT NULL,
                 "Role" INTEGER NOT NULL,
                 "IsApproved" INTEGER NOT NULL,
-                "CreatedAt" TEXT NOT NULL
+                "CreatedAt" TEXT NOT NULL,
+                "IconUrl" TEXT NOT NULL DEFAULT ''
             );
             """,
             ct);
+
+        var connection = db.Database.GetDbConnection();
+        var closeConnection = connection.State != ConnectionState.Open;
+        if (closeConnection)
+            await connection.OpenAsync(ct);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """PRAGMA table_info("Users");""";
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            var hasIconUrl = false;
+            while (await reader.ReadAsync(ct))
+            {
+                if (reader.GetString(1) == "IconUrl")
+                {
+                    hasIconUrl = true;
+                    break;
+                }
+            }
+            if (!hasIconUrl)
+            {
+                await reader.CloseAsync();
+                await using var alter = connection.CreateCommand();
+                alter.CommandText = """ALTER TABLE "Users" ADD COLUMN "IconUrl" TEXT NOT NULL DEFAULT '';""";
+                await alter.ExecuteNonQueryAsync(ct);
+            }
+        }
+        finally
+        {
+            if (closeConnection)
+                await connection.CloseAsync();
+        }
     }
 
     private static async Task EnsureOwnerColumnAsync(AppDbContext db, string table, CancellationToken ct)

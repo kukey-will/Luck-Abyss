@@ -1,4 +1,4 @@
-const state = { authenticated:false, role:null, currentView:"portfolio", projects:[], clients:[], portfolio:[], invoices:[] };
+const state = { authenticated:false, role:null, profile:null, currentView:"portfolio", editProjectId:null, projects:[], clients:[], portfolio:[], invoices:[] };
 const statuses = ["Lead","Proposal","Active","Review"];
 const statusNames = { Lead:"リード",Proposal:"提案",Active:"進行中",Review:"レビュー",Complete:"完了" };
 
@@ -28,6 +28,7 @@ async function loadSession() {
   state.authenticated = response.ok;
   const account = response.ok ? await response.json() : null;
   state.role = account?.role || null;
+  state.profile = account;
   document.querySelector("#authButton").hidden = false;
   document.querySelector("#authButton").textContent = state.authenticated ? "ログアウト" : "管理者ログイン";
   document.querySelector("#addButton").hidden = !state.authenticated;
@@ -51,6 +52,16 @@ async function loadSession() {
       document.querySelector("#registerDialog").showModal();
     }
   }
+}
+
+function loadMyPage() {
+  if (!state.profile) return;
+  document.querySelector('#profileForm input[name="username"]').value = state.profile.username || "";
+  document.querySelector('#profileForm input[name="email"]').value = state.profile.email || "";
+  document.querySelector('#profileForm input[name="password"]').value = "";
+  document.querySelector("#profileIcon").value = "";
+  document.querySelector("#profileIconPreview").src = state.profile.iconUrl || "/icon-192.png";
+  document.querySelector("#profileError").textContent = "";
 }
 
 async function loadAdmin() {
@@ -122,6 +133,7 @@ function renderBoard() {
           <h3>${escapeHtml(project.title)}</h3>
           <p>${escapeHtml(project.description || "詳細未設定")}</p>
           <div class="card-foot"><span>${project.client?.name || "未割当"}</span><span class="budget">¥${project.budget.toLocaleString()}</span></div>
+          ${state.authenticated ? `<button class="step-button edit-button" data-edit-project="${project.id}" type="button">案件を編集</button>` : ""}
           ${state.authenticated ? `<button class="step-button" data-advance-project="${project.id}" type="button">ステップアップ → ${statusNames[nextStatus(project.status)]}</button>` : ""}
           ${state.role === "Admin" ? `<button class="delete-button project-delete" data-delete-project="${project.id}" type="button">削除</button>` : ""}
         </article>`).join("")}
@@ -137,6 +149,10 @@ function renderBoard() {
       button.disabled = false;
       alert(error.message || "ステップアップに失敗しました。");
     }
+  }));
+  document.querySelectorAll("[data-edit-project]").forEach(button => button.addEventListener("click", event => {
+    event.stopPropagation();
+    openProjectEditor(button.dataset.editProject);
   }));
   document.querySelectorAll("[data-delete-project]").forEach(button => button.addEventListener("click", async event => {
     event.stopPropagation();
@@ -184,6 +200,24 @@ function renderInvoices() {
       alert(error.message || "請求情報を削除できませんでした。");
     }
   }));
+}
+
+function openProjectEditor(projectId) {
+  const project = state.projects.find(item => item.id === Number(projectId));
+  if (!project) return;
+  state.editProjectId = project.id;
+  const dialog = document.querySelector("#projectDialog");
+  dialog.querySelector(".eyebrow").textContent = "EDIT PROJECT";
+  dialog.querySelector("h2").textContent = "案件を編集";
+  const form = document.querySelector("#projectForm");
+  form.elements.title.value = project.title;
+  form.elements.description.value = project.description || "";
+  form.elements.status.value = project.status;
+  form.elements.budget.value = project.budget;
+  form.elements.dueDate.value = project.dueDate
+    ? new Date(project.dueDate).toISOString().slice(0, 10)
+    : "";
+  dialog.showModal();
 }
 
 async function loadPendingUsers() {
@@ -239,7 +273,9 @@ function safeImageUrl(value="") {
 
 function showView(requestedView) {
   const adminOnlyViews = ["users"];
-  const view = !state.authenticated || (adminOnlyViews.includes(requestedView) && state.role !== "Admin")
+  const authOnlyViews = ["board","completed","clients","billing","mypage"];
+  const view = (!state.authenticated && authOnlyViews.includes(requestedView))
+    || (adminOnlyViews.includes(requestedView) && state.role !== "Admin")
     ? "portfolio"
     : requestedView;
   state.currentView = view;
@@ -247,13 +283,14 @@ function showView(requestedView) {
   document.querySelector(`.nav-item[data-view="${view}"]`)?.classList.add("active");
   document.querySelectorAll(".view").forEach(section => section.classList.add("hidden"));
   document.querySelector(`#${view}View`).classList.remove("hidden");
-  const titles = { board:"案件ボード",portfolio:"ポートフォリオ",completed:"完了案件",clients:"クライアント",billing:"請求・見積",users:"ユーザー承認" };
+  const titles = { board:"案件ボード",portfolio:"ポートフォリオ",completed:"完了案件",clients:"クライアント",billing:"請求・見積",users:"ユーザー承認",mypage:"マイページ" };
   document.querySelector("#pageTitle").textContent = titles[view];
   document.querySelector("#eyebrow").textContent = view === "board" ? "WORKFLOW" : "LUCK ABYSS STUDIO";
   document.querySelector("#addButton").hidden = !state.authenticated || view === "completed";
   document.querySelector("#addButton").textContent = view === "portfolio" ? "+ 作品を追加" : "+ 新規案件";
   if (view === "portfolio") loadPortfolio();
   if (view === "completed") renderCompletedProjects();
+  if (view === "mypage") loadMyPage();
   if (view === "users") loadPendingUsers().catch(error => {
     document.querySelector("#pendingUserRows").innerHTML =
       `<tr><td colspan="4" role="alert">${escapeHtml(error.message || "申請一覧を読み込めませんでした。")}</td></tr>`;
@@ -266,9 +303,25 @@ document.querySelectorAll(".nav-item").forEach(button => button.addEventListener
 }));
 
 document.querySelector("#addButton").addEventListener("click", () => {
-  document.querySelector(state.currentView === "portfolio" ? "#portfolioDialog" : "#projectDialog").showModal();
+  if (state.currentView === "portfolio") {
+    document.querySelector("#portfolioDialog").showModal();
+    return;
+  }
+  state.editProjectId = null;
+  const dialog = document.querySelector("#projectDialog");
+  const form = document.querySelector("#projectForm");
+  form.reset();
+  dialog.querySelector(".eyebrow").textContent = "NEW PROJECT";
+  dialog.querySelector("h2").textContent = "案件を追加";
+  dialog.showModal();
 });
-document.querySelector("#closeProject").addEventListener("click", () => document.querySelector("#projectDialog").close());
+document.querySelector("#closeProject").addEventListener("click", () => {
+  state.editProjectId = null;
+  document.querySelector("#projectDialog").close();
+});
+document.querySelector("#projectDialog").addEventListener("close", () => {
+  state.editProjectId = null;
+});
 document.querySelector("#closePortfolio").addEventListener("click", () => document.querySelector("#portfolioDialog").close());
 document.querySelector("#closeLogin").addEventListener("click", () => document.querySelector("#loginDialog").close());
 document.querySelector("#closeRegister").addEventListener("click", () => document.querySelector("#registerDialog").close());
@@ -357,7 +410,15 @@ document.querySelector("#projectForm").addEventListener("submit", async event =>
     budget:Number(form.get("budget") || 0),
     dueDate:form.get("dueDate") ? new Date(form.get("dueDate")).toISOString() : null
   };
-  try { await api("/api/projects",{method:"POST",body:JSON.stringify(payload)}); document.querySelector("#projectDialog").close(); event.currentTarget.reset(); await loadAdmin(); }
+  try {
+    const method = state.editProjectId ? "PUT" : "POST";
+    const path = state.editProjectId ? `/api/projects/${state.editProjectId}` : "/api/projects";
+    await api(path,{method,body:JSON.stringify(payload)});
+    document.querySelector("#projectDialog").close();
+    event.currentTarget.reset();
+    state.editProjectId = null;
+    await loadAdmin();
+  }
   catch (error) { alert("保存に失敗しました"); }
 });
 
@@ -396,7 +457,9 @@ document.querySelector("#registerForm").addEventListener("submit", async event =
       body:JSON.stringify({
         username:form.get("username"),
         email:form.get("email"),
-        password:form.get("password")
+        password:form.get("password"),
+        acceptedTerms:form.get("acceptedTerms") === "on",
+        acceptedPrivacy:form.get("acceptedPrivacy") === "on"
       })
     });
     if (!response.ok) {
@@ -418,6 +481,62 @@ document.querySelector("#authButton").addEventListener("click", async event => {
   if (state.authenticated) {
     await api("/api/auth/logout",{method:"POST",body:"{}"}); await loadSession();
   } else document.querySelector("#loginDialog").showModal();
+});
+
+document.querySelector("#myPageButton").addEventListener("click", () => {
+  if (!state.authenticated) {
+    document.querySelector("#loginDialog").showModal();
+    return;
+  }
+  showView("mypage");
+});
+
+document.querySelector("#profileIcon").addEventListener("change", event => {
+  const file = event.currentTarget.files[0];
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) {
+    document.querySelector("#profileError").textContent = "アイコンは2MB以下の画像を選択してください。";
+    event.currentTarget.value = "";
+    return;
+  }
+  document.querySelector("#profileIconPreview").src = URL.createObjectURL(file);
+});
+
+document.querySelector("#profileForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  const error = document.querySelector("#profileError");
+  error.textContent = "";
+  try {
+    const icon = form.get("icon");
+    let iconData = null;
+    let iconContentType = null;
+    if (icon instanceof File && icon.size > 0) {
+      iconData = await readImageAsBase64(icon);
+      iconContentType = icon.type;
+    }
+    const response = await fetch("/api/auth/me", {
+      method:"PUT",
+      headers:{ "Content-Type":"application/json" },
+      body:JSON.stringify({
+        username:form.get("username"),
+        email:form.get("email"),
+        password:form.get("password") || null,
+        iconData,
+        iconContentType
+      })
+    });
+    if (!response.ok) {
+      const body = await response.json();
+      error.textContent = body.detail || body.title || "プロフィールを保存できませんでした。";
+      return;
+    }
+    const profile = await response.json();
+    state.profile = profile;
+    alert("プロフィールを保存しました。");
+  } catch (submitError) {
+    error.textContent = submitError.message || "プロフィールを保存できませんでした。";
+  }
 });
 
 loadSession();

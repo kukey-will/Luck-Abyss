@@ -73,8 +73,13 @@ nav { display: grid; gap: 5px; }
 .nav-item:hover { background: #39473d; color: #fff; }
 .nav-item.active { color: #20271f; background: #aab58a; font-weight: 700; }
 
-.login-button {
+.sidebar-actions {
   margin-top: auto;
+  display: grid;
+  gap: 8px;
+}
+.mypage-button,
+.login-button {
   border: 1px solid #647064;
   background: transparent;
   color: #f5f3e9;
@@ -82,6 +87,8 @@ nav { display: grid; gap: 5px; }
   padding: 11px;
   cursor: pointer;
 }
+.mypage-button:hover,
+.login-button:hover { background: #39473d; }
 
 .login-button:hover { background: #39473d; }
 
@@ -191,6 +198,7 @@ h2 { font-size: 24px; }
 .project-delete { width: 100%; margin-top: 10px; }
 .step-button { width: 100%; border: 1px solid #aab58a; border-radius: 6px; background: #eef0df; color: #46523e; padding: 8px 10px; margin-top: 10px; cursor: pointer; font-size: 11px; font-weight: 800; }
 .step-button:hover { background: #dde3c7; }
+.edit-button { background: #fffefa; border-color: #b8b9ad; }
 
 .table-card { background: var(--card) url("/paper-texture.svg") repeat; background-size: 180px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 table { width: 100%; border-collapse: collapse; }
@@ -206,6 +214,12 @@ input:focus, textarea:focus, select:focus { outline: 2px solid #aab58a; outline-
 .image-preview { width: 100%; max-height: 220px; object-fit: contain; margin-top: 12px; border-radius: 7px; background: #e8e8dd; }
 .checkbox-label { display: flex; align-items: center; gap: 9px; }
 .checkbox-label input { width: auto; margin: 0; accent-color: var(--accent-dark); }
+.consent-label { display: flex; grid-template-columns: none; align-items: flex-start; gap: 9px; line-height: 1.6; font-weight: 600; }
+.consent-label input { width: 16px; height: 16px; margin: 2px 0 0; flex: 0 0 auto; accent-color: var(--accent-dark); }
+.consent-label a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 3px; }
+.profile-icon-row { display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; margin: 18px 0 4px; }
+.profile-icon-preview { width: 92px; height: 92px; border: 1px solid var(--line); border-radius: 50%; object-fit: cover; background: #e8e8dd; }
+.mypage-card { max-width: 680px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 28px; }
 .form-error { color: #a34143; min-height: 18px; font-size: 12px; margin: 12px 0 0; }
 .account-prompt { margin: 18px 0 0; text-align: center; color: var(--muted); font-size: 12px; }
 .account-prompt a, .registration-login { color: var(--accent-dark); font-weight: 700; }
