@@ -5,6 +5,7 @@ namespace WebApplication1;
 
 public enum AccountRegistrationStatus { Created, Duplicate, InvalidConsent, InvalidPassword, InvalidUsername }
 public enum AccountAuthenticationStatus { Authenticated, InvalidCredentials, PendingApproval }
+public enum AccountApprovalStatus { NotFound, EmailSent, ApprovedEmailNotConfigured, ApprovedEmailFailed }
 
 public sealed record AccountAuthenticationResult(
     AccountAuthenticationStatus Status,
@@ -15,17 +16,22 @@ public interface IAccountService
     Task<AccountRegistrationStatus> RegisterAsync(RegisterRequest request, CancellationToken ct);
     Task<AccountAuthenticationResult> AuthenticateAsync(LoginRequest request, CancellationToken ct);
     Task<IReadOnlyList<PendingUserResponse>> GetPendingAsync(CancellationToken ct);
-    Task<bool> ApproveAsync(int id, CancellationToken ct);
+    Task<IReadOnlyList<ApprovedUserResponse>> GetApprovedAsync(CancellationToken ct);
+    Task<AccountApprovalStatus> ApproveAsync(int id, CancellationToken ct);
     Task<bool> DeletePendingAsync(int id, CancellationToken ct);
+    Task<AdminPasswordResetStatus> ResetApprovedUserPasswordAsync(
+        int id, AdminResetPasswordRequest request, CancellationToken ct);
     Task<ProfileResponse?> GetProfileAsync(int userId, CancellationToken ct);
     Task<AccountProfileUpdateStatus> UpdateProfileAsync(int userId, UpdateProfileRequest request, CancellationToken ct);
 }
 
 public enum AccountProfileUpdateStatus { Updated, Duplicate, NotFound, InvalidPassword, InvalidAvatar, InvalidUsername }
+public enum AdminPasswordResetStatus { Updated, NotFound, InvalidPassword }
 
 public sealed class AccountService(
     AppDbContext db,
     IPasswordHasher<AppUser> passwordHasher,
+    IApprovalEmailSender approvalEmailSender,
     IWebHostEnvironment environment,
     IConfiguration configuration) : IAccountService
 {
@@ -98,17 +104,33 @@ public sealed class AccountService(
         return users.OrderBy(user => user.CreatedAt).ToList();
     }
 
-    public async Task<bool> ApproveAsync(int id, CancellationToken ct)
+    public async Task<IReadOnlyList<ApprovedUserResponse>> GetApprovedAsync(CancellationToken ct)
+    {
+        return await db.Users.AsNoTracking()
+            .Where(user => user.IsApproved && user.Role == AppUserRole.Member)
+            .OrderBy(user => user.Username)
+            .Select(user => new ApprovedUserResponse(user.Id, user.Username, user.Email))
+            .ToListAsync(ct);
+    }
+
+    public async Task<AccountApprovalStatus> ApproveAsync(int id, CancellationToken ct)
     {
         var user = await db.Users.SingleOrDefaultAsync(
             item => item.Id == id && item.Role == AppUserRole.Member && !item.IsApproved,
             ct);
         if (user is null)
-            return false;
+            return AccountApprovalStatus.NotFound;
 
         user.IsApproved = true;
         await db.SaveChangesAsync(ct);
-        return true;
+
+        var emailStatus = await approvalEmailSender.SendAsync(user.Id, user.Email, user.Username, ct);
+        if (emailStatus == ApprovalEmailStatus.NotConfigured)
+            return AccountApprovalStatus.ApprovedEmailNotConfigured;
+        if (emailStatus == ApprovalEmailStatus.Failed)
+            return AccountApprovalStatus.ApprovedEmailFailed;
+
+        return AccountApprovalStatus.EmailSent;
     }
 
     public async Task<bool> DeletePendingAsync(int id, CancellationToken ct)
@@ -122,6 +144,23 @@ public sealed class AccountService(
         db.Users.Remove(user);
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    public async Task<AdminPasswordResetStatus> ResetApprovedUserPasswordAsync(
+        int id, AdminResetPasswordRequest request, CancellationToken ct)
+    {
+        if (!IsPasswordAllowed(request.Password))
+            return AdminPasswordResetStatus.InvalidPassword;
+
+        var user = await db.Users.SingleOrDefaultAsync(
+            item => item.Id == id && item.Role == AppUserRole.Member && item.IsApproved,
+            ct);
+        if (user is null)
+            return AdminPasswordResetStatus.NotFound;
+
+        user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
+        await db.SaveChangesAsync(ct);
+        return AdminPasswordResetStatus.Updated;
     }
 
     public async Task<ProfileResponse?> GetProfileAsync(int userId, CancellationToken ct)

@@ -11,6 +11,9 @@ services:
       ASPNETCORE_HTTP_PORTS: "10000"
       ConnectionStrings__Default: Data Source=/data/abyss.db
       Portfolio__UploadDirectory: /data/uploads
+      Application__BaseUrl: ${APP_PUBLIC_URL:-http://localhost:8080}
+      Email__ResendApiKey: ${RESEND_API_KEY:-}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-}
       BootstrapAdmin__Username: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
       BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}
       BootstrapAdmin__Password: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in .env}

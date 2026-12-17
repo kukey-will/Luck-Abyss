@@ -61,3 +61,19 @@ a Blueprint from that repository and set its Blueprint path to
 `BootstrapAdmin__Password` when prompted, then review and approve the plan.
 Do not upload `abyss.db`, `.env`, or local uploaded files. The Blueprint does
 not copy existing local records or images to Render.
+
+### Approval email
+
+The app sends an account approval message through the Resend HTTPS API. Create
+a Resend account, verify the sender domain, and set these private environment
+variables on the hosting service before approving accounts:
+
+- `Email__ResendApiKey`
+- `Email__FromAddress` (an address on the verified sender domain)
+- `Application__BaseUrl` (the public HTTPS app URL; already set in the Render
+  Blueprint)
+
+Do not commit API keys. If email settings are missing or the provider rejects
+the request, approval remains pending and the administrator can retry after
+fixing the configuration. The notification includes the username and login
+link, but never the password.

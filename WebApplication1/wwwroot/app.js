@@ -220,8 +220,7 @@ function openProjectEditor(projectId) {
   dialog.showModal();
 }
 
-async function loadPendingUsers() {
-  const users = await api("/api/admin/users/pending");
+async function loadPendingUsers(users) {
   document.querySelector("#pendingUserRows").innerHTML = users.map(user => `
     <tr>
       <td>${escapeHtml(user.username)}</td>
@@ -233,8 +232,9 @@ async function loadPendingUsers() {
   document.querySelectorAll(".approve-button").forEach(button => button.addEventListener("click", async () => {
     button.disabled = true;
     try {
-      await api(`/api/admin/users/${button.dataset.userId}/approve`, { method:"POST", body:"{}" });
-      await loadPendingUsers();
+      const result = await api(`/api/admin/users/${button.dataset.userId}/approve`, { method:"POST", body:"{}" });
+      await loadUserManagement();
+      if (!result.emailSent) alert(result.message);
     } catch (error) {
       button.disabled = false;
       alert(error.message || "承認に失敗しました。");
@@ -245,12 +245,43 @@ async function loadPendingUsers() {
     button.disabled = true;
     try {
       await api(`/api/admin/users/${button.dataset.deleteUser}`, { method:"DELETE", body:"{}" });
-      await loadPendingUsers();
+      await loadUserManagement();
     } catch (error) {
       button.disabled = false;
       alert(error.message || "申請を削除できませんでした。");
     }
   }));
+}
+
+async function loadApprovedUsers(users) {
+  document.querySelector("#approvedUserRows").innerHTML = users.map(user => `
+    <tr>
+      <td>${escapeHtml(user.username)}</td>
+      <td>${escapeHtml(user.email)}</td>
+      <td><button class="approve-button" data-reset-password="${user.id}" data-username="${escapeHtml(user.username)}" type="button">仮パスワードを設定</button></td>
+    </tr>`).join("");
+  document.querySelector("#noApprovedUsers").classList.toggle("hidden", users.length > 0);
+  document.querySelectorAll("[data-reset-password]").forEach(button => button.addEventListener("click", () => {
+    const form = document.querySelector("#adminResetPasswordForm");
+    form.dataset.userId = button.dataset.resetPassword;
+    document.querySelector("#adminResetPasswordUsername").textContent =
+      `対象ユーザー: ${button.dataset.username}`;
+    document.querySelector("#adminResetPasswordError").textContent = "";
+    document.querySelector("#adminResetPasswordSuccess").classList.add("hidden");
+    document.querySelector("#adminResetPasswordSubmit").disabled = false;
+    setPasswordVisibility(form.elements.password, false);
+    form.elements.password.value = "";
+    document.querySelector("#adminResetPasswordDialog").showModal();
+  }));
+}
+
+async function loadUserManagement() {
+  const [pendingUsers, approvedUsers] = await Promise.all([
+    api("/api/admin/users/pending"),
+    api("/api/admin/users/approved")
+  ]);
+  await loadPendingUsers(pendingUsers);
+  await loadApprovedUsers(approvedUsers);
 }
 
 function escapeHtml(value="") {
@@ -279,6 +310,15 @@ function isValidUsername(value) {
   return /^[A-Za-z0-9._-]{3,32}$/.test(value);
 }
 
+function setPasswordVisibility(input, isVisible) {
+  input.type = isVisible ? "text" : "password";
+  const toggle = input.closest(".password-input-wrap").querySelector(".password-toggle");
+  toggle.setAttribute("aria-label", isVisible ? "パスワードを隠す" : "パスワードを表示");
+  toggle.setAttribute("aria-pressed", String(isVisible));
+  toggle.querySelector(".password-eye-icon").hidden = isVisible;
+  toggle.querySelector(".password-eye-off-icon").hidden = !isVisible;
+}
+
 function showView(requestedView) {
   const adminOnlyViews = ["users"];
   const authOnlyViews = ["board","completed","clients","billing","mypage"];
@@ -299,10 +339,13 @@ function showView(requestedView) {
   if (view === "portfolio") loadPortfolio();
   if (view === "completed") renderCompletedProjects();
   if (view === "mypage") loadMyPage();
-  if (view === "users") loadPendingUsers().catch(error => {
+  if (view === "users") loadUserManagement().catch(error => {
     document.querySelector("#pendingUserRows").innerHTML =
-      `<tr><td colspan="4" role="alert">${escapeHtml(error.message || "申請一覧を読み込めませんでした。")}</td></tr>`;
+      `<tr><td colspan="4" role="alert">${escapeHtml(error.message || "ユーザー一覧を読み込めませんでした。")}</td></tr>`;
     document.querySelector("#noPendingUsers").classList.add("hidden");
+    document.querySelector("#approvedUserRows").innerHTML =
+      `<tr><td colspan="3" role="alert">${escapeHtml(error.message || "ユーザー一覧を読み込めませんでした。")}</td></tr>`;
+    document.querySelector("#noApprovedUsers").classList.add("hidden");
   });
 }
 
@@ -448,6 +491,31 @@ document.querySelector("#loginForm").addEventListener("submit", async event => {
   await loadSession();
 });
 
+document.querySelector("#adminResetPasswordForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const error = document.querySelector("#adminResetPasswordError");
+  const password = String(new FormData(form).get("password") || "");
+  error.textContent = "";
+  document.querySelector("#adminResetPasswordSuccess").classList.add("hidden");
+  if (password.length < 6 || hasWildcardPassword(password)) {
+    error.textContent = "パスワードは6文字以上で、ワイルドカード（*、?、[、]）は使用できません。";
+    return;
+  }
+  try {
+    await api(`/api/admin/users/${form.dataset.userId}/password`, {
+      method:"POST",
+      body:JSON.stringify({ password })
+    });
+    document.querySelector("#adminResetPasswordSuccess").textContent =
+      "仮パスワードを設定しました。表示して確認し、安全な方法で本人に伝えてください。";
+    document.querySelector("#adminResetPasswordSuccess").classList.remove("hidden");
+    document.querySelector("#adminResetPasswordSubmit").disabled = true;
+  } catch (submitError) {
+    error.textContent = submitError.message || "パスワードを変更できませんでした。";
+  }
+});
+
 document.querySelector("#registerForm").addEventListener("submit", async event => {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
@@ -497,6 +565,30 @@ document.querySelector("#authButton").addEventListener("click", async event => {
   if (state.authenticated) {
     await api("/api/auth/logout",{method:"POST",body:"{}"}); await loadSession();
   } else document.querySelector("#loginDialog").showModal();
+});
+
+document.querySelector("#closeAdminResetPassword").addEventListener("click", () =>
+  document.querySelector("#adminResetPasswordDialog").close());
+
+document.querySelectorAll(".password-toggle").forEach(button => {
+  button.addEventListener("click", () => {
+    const input = button.closest(".password-input-wrap").querySelector("input");
+    setPasswordVisibility(input, input.type === "password");
+  });
+});
+
+document.querySelectorAll("dialog").forEach(dialog => dialog.addEventListener("close", () => {
+  dialog.querySelectorAll(".password-input-wrap input").forEach(input => setPasswordVisibility(input, false));
+}));
+
+document.querySelector("#adminResetPasswordDialog").addEventListener("close", () => {
+  const form = document.querySelector("#adminResetPasswordForm");
+  form.reset();
+  setPasswordVisibility(form.elements.password, false);
+  delete form.dataset.userId;
+  document.querySelector("#adminResetPasswordError").textContent = "";
+  document.querySelector("#adminResetPasswordSuccess").classList.add("hidden");
+  document.querySelector("#adminResetPasswordSubmit").disabled = false;
 });
 
 document.querySelector("#myPageButton").addEventListener("click", () => {

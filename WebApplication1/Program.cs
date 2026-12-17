@@ -22,6 +22,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddScoped<IAppService, AppService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddHttpClient<IApprovalEmailSender, ResendApprovalEmailSender>();
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -352,9 +353,55 @@ app.MapGet("/api/admin/users/pending", async (IAccountService accounts, Cancella
     TypedResults.Ok(await accounts.GetPendingAsync(ct)))
     .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
 
-app.MapPost("/api/admin/users/{id:int}/approve", async Task<Results<Ok, NotFound>> (
+app.MapGet("/api/admin/users/approved", async (IAccountService accounts, CancellationToken ct) =>
+    TypedResults.Ok(await accounts.GetApprovedAsync(ct)))
+    .WithName("GetApprovedUsers")
+    .WithSummary("List approved member accounts")
+    .WithDescription("Returns approved member usernames and email addresses to administrators. Passwords are never returned.")
+    .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
+
+app.MapPost("/api/admin/users/{id:int}/approve", async Task<Results<Ok<AccountApprovalResponse>, NotFound>> (
     int id, IAccountService accounts, CancellationToken ct) =>
-    await accounts.ApproveAsync(id, ct) ? TypedResults.Ok() : TypedResults.NotFound())
+{
+    var status = await accounts.ApproveAsync(id, ct);
+    if (status == AccountApprovalStatus.NotFound)
+        return TypedResults.NotFound();
+    var emailSent = status == AccountApprovalStatus.EmailSent;
+    var message = status switch
+    {
+        AccountApprovalStatus.EmailSent =>
+            "アカウントを承認し、ログイン案内をメールで送信しました。",
+        AccountApprovalStatus.ApprovedEmailNotConfigured =>
+            "アカウントを承認しましたが、メール送信設定が未完了のため通知は送信されていません。ユーザーへ直接ログイン案内をお伝えください。",
+        AccountApprovalStatus.ApprovedEmailFailed =>
+            "アカウントを承認しましたが、通知メールを送信できませんでした。ユーザーへ直接ログイン案内をお伝えください。",
+        _ => throw new InvalidOperationException("Unexpected account approval status.")
+    };
+    return TypedResults.Ok(new AccountApprovalResponse(emailSent, message));
+})
+    .WithName("ApproveAccount")
+    .WithSummary("Approve a pending account and send login instructions")
+    .WithDescription("Approves the member account and sends login instructions. Email delivery status is returned separately.")
+    .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
+
+app.MapPost("/api/admin/users/{id:int}/password", async Task<Results<Ok, NotFound, BadRequest<ProblemDetails>>> (
+    int id, AdminResetPasswordRequest request, IAccountService accounts, CancellationToken ct) =>
+{
+    var status = await accounts.ResetApprovedUserPasswordAsync(id, request, ct);
+    if (status == AdminPasswordResetStatus.NotFound)
+        return TypedResults.NotFound();
+    if (status == AdminPasswordResetStatus.InvalidPassword)
+        return TypedResults.BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "パスワードを変更できません",
+            Detail = "パスワードは6文字以上で、*、?、[、]は使用できません。"
+        });
+    return TypedResults.Ok();
+})
+    .WithName("ResetApprovedUserPassword")
+    .WithSummary("Set a new password for an approved member")
+    .WithDescription("Replaces the password hash for the specified approved member account. The existing password cannot be retrieved.")
     .RequireAuthorization(policy => policy.RequireRole(nameof(AppUserRole.Admin)));
 
 app.MapDelete("/api/admin/users/{id:int}", async Task<Results<NoContent, NotFound>> (

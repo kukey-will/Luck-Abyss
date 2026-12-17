@@ -21,6 +21,12 @@ services:
         value: "Data Source=/data/abyss.db"
       - key: Portfolio__UploadDirectory
         value: /data/uploads
+      - key: Application__BaseUrl
+        value: https://luck-abyss.onrender.com
+      - key: Email__ResendApiKey
+        sync: false
+      - key: Email__FromAddress
+        sync: false
       - key: BootstrapAdmin__Username
         value: admin
       - key: BootstrapAdmin__Email

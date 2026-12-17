@@ -57,7 +57,15 @@
           </div>
           <label>ユーザー名<input name="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]+" required></label>
           <label>メールアドレス<input name="email" type="email" maxlength="254" required></label>
-          <label>新しいパスワード（変更する場合のみ、6文字以上、ワイルドカード禁止）<input name="password" type="password" minlength="6" maxlength="256" pattern="[^\*\?\[\]]*" autocomplete="new-password"></label>
+          <label>新しいパスワード（変更する場合のみ、6文字以上、ワイルドカード禁止）
+            <span class="password-input-wrap">
+              <input name="password" type="password" minlength="6" maxlength="256" pattern="[^\*\?\[\]]*" autocomplete="new-password">
+              <button class="password-toggle" type="button" aria-label="パスワードを表示" aria-pressed="false">
+                <svg class="password-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="password-eye-off-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="m3 3 18 18"/></svg>
+              </button>
+            </span>
+          </label>
           <p class="login-error" id="profileError" role="alert"></p>
           <button class="primary wide" type="submit">プロフィールを保存</button>
         </form>
@@ -88,8 +96,13 @@
     </section>
 
     <section id="usersView" class="view hidden">
+      <h2>承認待ちユーザー</h2>
       <div class="table-card"><table><thead><tr><th>ユーザー名</th><th>メールアドレス</th><th>申請日時</th><th>操作</th></tr></thead><tbody id="pendingUserRows"></tbody></table></div>
       <p class="portfolio-empty hidden" id="noPendingUsers">承認待ちのユーザーはいません。</p>
+      <h2 class="approved-users-heading">承認済みユーザー</h2>
+      <p class="user-management-note">ユーザー名を忘れた方の確認に利用できます。パスワードは表示できません。忘れた場合は新しい仮パスワードを設定し、安全な方法で本人に伝えてください。</p>
+      <div class="table-card"><table><thead><tr><th>ユーザー名</th><th>メールアドレス</th><th>操作</th></tr></thead><tbody id="approvedUserRows"></tbody></table></div>
+      <p class="portfolio-empty hidden" id="noApprovedUsers">承認済みユーザーはいません。</p>
     </section>
   </main>
 
@@ -134,10 +147,39 @@
       <p class="eyebrow">ACCOUNT ACCESS</p>
       <h2>ログイン</h2>
       <label>ユーザー名<input name="username" autocomplete="username" required></label>
-      <label>パスワード<input name="password" type="password" autocomplete="current-password" required></label>
+      <label>パスワード
+        <span class="password-input-wrap">
+          <input name="password" type="password" autocomplete="current-password" required>
+          <button class="password-toggle" type="button" aria-label="パスワードを表示" aria-pressed="false">
+            <svg class="password-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="password-eye-off-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="m3 3 18 18"/></svg>
+          </button>
+        </span>
+      </label>
       <p class="login-error" id="loginError"></p>
       <button class="primary wide" type="submit">ログイン</button>
       <p class="account-prompt">アカウントをお持ちでない方は <a href="/register">新規登録</a></p>
+    </form>
+  </dialog>
+
+  <dialog id="adminResetPasswordDialog">
+    <form id="adminResetPasswordForm" method="dialog">
+      <button class="close" type="button" id="closeAdminResetPassword">×</button>
+      <p class="eyebrow">ACCOUNT SUPPORT</p>
+      <h2>仮パスワードを設定</h2>
+      <p id="adminResetPasswordUsername"></p>
+      <label>新しい仮パスワード（6文字以上、ワイルドカード禁止）
+        <span class="password-input-wrap">
+          <input name="password" type="password" minlength="6" maxlength="256" pattern="[^\*\?\[\]]+" autocomplete="new-password" required>
+          <button class="password-toggle" type="button" aria-label="パスワードを表示" aria-pressed="false">
+            <svg class="password-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="password-eye-off-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="m3 3 18 18"/></svg>
+          </button>
+        </span>
+      </label>
+      <p class="login-error" id="adminResetPasswordError" role="alert"></p>
+      <p class="registration-success hidden" id="adminResetPasswordSuccess" role="status"></p>
+      <button class="primary wide" id="adminResetPasswordSubmit" type="submit">パスワードを変更</button>
     </form>
   </dialog>
 
@@ -149,8 +191,24 @@
       <div id="registerFields">
         <label>ユーザー名（半角英数字、記号 . _ -）<input name="username" minlength="3" maxlength="32" pattern="[a-zA-Z0-9._-]+" autocomplete="username" required></label>
         <label>メールアドレス<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
-        <label>パスワード（6文字以上、ワイルドカード禁止）<input name="password" type="password" minlength="6" maxlength="256" pattern="[^\*\?\[\]]+" autocomplete="new-password" required></label>
-        <label>パスワード（確認）<input name="confirmPassword" type="password" minlength="6" maxlength="256" pattern="[^\*\?\[\]]+" autocomplete="new-password" required></label>
+        <label>パスワード（6文字以上、ワイルドカード禁止）
+          <span class="password-input-wrap">
+            <input name="password" type="password" minlength="6" maxlength="256" pattern="[^\*\?\[\]]+" autocomplete="new-password" required>
+            <button class="password-toggle" type="button" aria-label="パスワードを表示" aria-pressed="false">
+              <svg class="password-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="password-eye-off-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="m3 3 18 18"/></svg>
+            </button>
+          </span>
+        </label>
+        <label>パスワード（確認）
+          <span class="password-input-wrap">
+            <input name="confirmPassword" type="password" minlength="6" maxlength="256" pattern="[^\*\?\[\]]+" autocomplete="new-password" required>
+            <button class="password-toggle" type="button" aria-label="パスワードを表示" aria-pressed="false">
+              <svg class="password-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="password-eye-off-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="m3 3 18 18"/></svg>
+            </button>
+          </span>
+        </label>
         <label class="consent-label"><input name="acceptedTerms" type="checkbox" required> <span><a href="/terms" target="_blank" rel="noopener noreferrer">利用規約</a>に同意します</span></label>
         <label class="consent-label"><input name="acceptedPrivacy" type="checkbox" required> <span><a href="/privacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>に同意します</span></label>
         <p class="login-error" id="registerError" role="alert"></p>

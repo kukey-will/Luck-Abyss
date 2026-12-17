@@ -164,6 +164,24 @@ public sealed record PendingUserResponse(
     string Email,
     DateTimeOffset CreatedAt);
 
+/// <summary>Account identity shown in the administrator's approved-user list.</summary>
+public sealed record ApprovedUserResponse(
+    int Id,
+    string Username,
+    string Email);
+
+/// <summary>Result of approving a member account and attempting its login notification.</summary>
+public sealed record AccountApprovalResponse(
+    bool EmailSent,
+    string Message);
+
+/// <summary>Payload for setting a new password for an approved member account.</summary>
+public sealed record AdminResetPasswordRequest
+{
+    [Required, MinLength(6), MaxLength(256)]
+    public required string Password { get; init; }
+}
+
 /// <summary>Confirmation that account registration awaits administrator approval.</summary>
 public sealed record RegistrationResponse(string Message);
 

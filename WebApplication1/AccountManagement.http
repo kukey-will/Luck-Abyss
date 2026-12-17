@@ -1,0 +1,44 @@
+@baseUrl = http://localhost:5095
+@adminCookie = REPLACE_WITH_ADMIN_AUTH_COOKIE
+@pendingMemberId = REPLACE_WITH_PENDING_MEMBER_ID
+@approvedMemberId = REPLACE_WITH_APPROVED_MEMBER_ID
+
+### List approved member accounts
+GET {{baseUrl}}/api/admin/users/approved
+Cookie: {{adminCookie}}
+
+### Approve a pending member and send login instructions
+POST {{baseUrl}}/api/admin/users/{{pendingMemberId}}/approve
+Cookie: {{adminCookie}}
+
+> {% client.test("Account approval returns email delivery status", function() {
+  client.assert(response.status === 200, "Account should be approved.");
+  client.assert(typeof response.body.emailSent === "boolean", "Email status should be returned.");
+}); %}
+
+### Reset an approved member's password
+POST {{baseUrl}}/api/admin/users/{{approvedMemberId}}/password
+Content-Type: application/json
+Cookie: {{adminCookie}}
+
+{
+  "password": "replace-with-a-temporary-password"
+}
+
+### Reject a wildcard password
+POST {{baseUrl}}/api/admin/users/{{approvedMemberId}}/password
+Content-Type: application/json
+Cookie: {{adminCookie}}
+
+{
+  "password": "not-allowed*"
+}
+
+### Return not found for a non-existent approved member
+POST {{baseUrl}}/api/admin/users/999999/password
+Content-Type: application/json
+Cookie: {{adminCookie}}
+
+{
+  "password": "replace-with-a-temporary-password"
+}
